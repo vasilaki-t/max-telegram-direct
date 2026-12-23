@@ -6,7 +6,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
-let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
+let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null;
 let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0;
 let dialogFilter="all";
@@ -463,8 +463,9 @@ function rememberDraft(id,text){
   if(text)drafts.set(id,text);else drafts.delete(id);
 }
 function hasDraft(id){return !!drafts.get(id)?.trim();}
+function normalizeChatSearch(text){return text.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е").trim();}
 function renderDialogs(){
-  const term=el("search").value.trim().toLocaleLowerCase("ru");
+  const term=normalizeChatSearch(el("search").value),tokens=term.split(/\s+/).filter(Boolean);
   const root=el("dialogs");
   const unreadCount=dialogs.filter(d=>d.unread>0).length;
   const draftCount=dialogs.filter(d=>hasDraft(d.id)).length;
@@ -475,11 +476,18 @@ function renderDialogs(){
     b.textContent=label+(count?" ("+count+")":"");
     b.setAttribute("aria-pressed",String(f===dialogFilter));
   }
-  const list=dialogs.filter(d=>(!term||d.title.toLocaleLowerCase("ru").includes(term))&&
+  const list=dialogs.filter(d=>tokens.every(token=>normalizeChatSearch(d.title).includes(token))&&
     (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
   const key=JSON.stringify([term,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
   if(key===dialogRenderKey)return;
-  dialogRenderKey=key;const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite;
+  const view=JSON.stringify([term,dialogFilter]),sameView=view===dialogViewKey;
+  dialogRenderKey=key;dialogViewKey=view;
+  const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite;
+  // The server may reorder recent dialogs on every refresh. Keep the first
+  // visible conversation in place unless the user has changed the filter.
+  const top=root.getBoundingClientRect().top,oldScroll=root.scrollTop;
+  const first=sameView&&oldScroll>3&&root.clientHeight?[...root.querySelectorAll("[data-peer]")].find(b=>b.getBoundingClientRect().bottom>top):null;
+  const anchorId=first?.dataset.peer,offset=first?first.getBoundingClientRect().top-top:0;
   forgetPictureNodes(root);root.replaceChildren();
   for(const d of list){
     const li=node("li",undefined,"dialog-row"), btn=node("button",undefined,"dialog-open");
@@ -493,7 +501,13 @@ function renderDialogs(){
     li.append(btn,star);root.append(li);
   }
   if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":dialogFilter==="favorite"?"Нет избранных чатов. Нажмите ☆ рядом с чатом.":"Нет недавних диалогов","fine"));
-  if(focus)Array.from(root.querySelectorAll("[data-peer]")).find(b=>b.dataset.peer===focus)?.focus({preventScroll:true});
+  const buttons=[...root.querySelectorAll("[data-peer]")];
+  if(!sameView)root.scrollTop=0;
+  else if(anchorId){const next=buttons.find(b=>b.dataset.peer===anchorId);
+    if(next)root.scrollTop+=next.getBoundingClientRect().top-root.getBoundingClientRect().top-offset;
+    else root.scrollTop=oldScroll;
+  }else if(oldScroll<=3)root.scrollTop=0;
+  if(focus)(buttons.find(b=>b.dataset.peer===focus)||el("search")).focus({preventScroll:true});
   else if(starFocus)(Array.from(root.querySelectorAll("[data-favorite]")).find(b=>b.dataset.favorite===starFocus)||el("dialog-filters").querySelector('[data-filter="favorite"]'))?.focus({preventScroll:true});
 }
 async function listDialogs(){

@@ -1,0 +1,35 @@
+"""Navigate chats by keyboard, respect filtered results/IME, restore mobile focus."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+state={'ids':list(range(1,81))}
+def title(i):return {12:"Семён Иванов",13:"Ёлка дома",14:"Иван Семёнов"}.get(i,f"Chat {i}")
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':title(i),'preview':'Test','unread':0} for i in state['ids']]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="80"]').wait_for()
+ pg.evaluate('()=>el("dialogs").scrollTop=1200')
+ anchor=pg.evaluate('()=>{const r=el("dialogs"),top=r.getBoundingClientRect().top,b=[...r.querySelectorAll("[data-peer]")].find(b=>b.getBoundingClientRect().bottom>top);return [b.dataset.peer,b.getBoundingClientRect().top-top]}')
+ state['ids']=[81,82,83]+state['ids'];pg.evaluate('()=>listDialogs()')
+ offset=pg.evaluate('(id)=>[...el("dialogs").querySelectorAll("[data-peer]")].find(b=>b.dataset.peer===id).getBoundingClientRect().top-el("dialogs").getBoundingClientRect().top',anchor[0])
+ assert abs(offset-anchor[1])<3,(anchor,offset)
+ pg.evaluate('()=>el("dialogs").scrollTop=0');state['ids']=[84]+state['ids'];pg.evaluate('()=>listDialogs()')
+ assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='84' and pg.evaluate('()=>el("dialogs").scrollTop')==0
+ pg.locator('#search').fill('иванов   семен');assert pg.locator('[data-peer]').count()==1 and pg.locator('[data-peer="12"]').is_visible()
+ pg.locator('#search').fill('елка');assert pg.locator('[data-peer="13"]').is_visible()
+ pg.locator('#search').fill('');assert pg.evaluate('()=>el("dialogs").scrollTop')==0
+ pg.locator('[data-peer="84"]').focus();state['ids'].remove(84);pg.evaluate('()=>listDialogs()');assert pg.evaluate('()=>document.activeElement.id')=='search'
+ assert not errors,errors
+ print(w,h,'reordered list preserves visible anchor; top stays top; flexible search and focus restoration pass');b.close()
