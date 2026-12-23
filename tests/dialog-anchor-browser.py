@@ -4,8 +4,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-state={'ids':list(range(1,81))}
-def title(i):return {12:"Семён Иванов",13:"Ёлка дома",14:"Иван Семёнов"}.get(i,f"Chat {i}")
+state={'ids':list(range(1,81)),'rename':{}}
+def title(i):return state['rename'].get(i) or {12:"Семён Иванов",13:"Ёлка дома",14:"Иван Семёнов"}.get(i,f"Chat {i}")
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -31,5 +31,14 @@ with sync_playwright() as p:
  pg.locator('#search').fill('елка');assert pg.locator('[data-peer="13"]').is_visible()
  pg.locator('#search').fill('');assert pg.evaluate('()=>el("dialogs").scrollTop')==0
  pg.locator('[data-peer="84"]').focus();state['ids'].remove(84);pg.evaluate('()=>listDialogs()');assert pg.evaluate('()=>document.activeElement.id')=='search'
+ pg.locator('[data-peer="12"]').click();pg.locator('#write').fill('saved draft')
+ assert pg.locator('#room-name').inner_text()=='Семён Иванов' and pg.locator('#room-name').get_attribute('title')=='Семён Иванов'
+ state['rename'][12]='Новое название группы';pg.evaluate('()=>listDialogs()')
+ assert pg.locator('#room-name').inner_text()=='Новое название группы' and pg.locator('#room-name').get_attribute('title')=='Новое название группы'
+ assert pg.locator('#write').input_value()=='saved draft'
+ assert pg.evaluate('()=>peer')=='12'
+ state['ids'].remove(12);pg.evaluate('()=>listDialogs()')
+ assert pg.locator('#room-name').inner_text()=='Новое название группы' and pg.locator('#room-avatar').is_visible()
+ pg.evaluate('()=>back()');assert pg.locator('#room-name').get_attribute('title') is None
  assert not errors,errors
  print(w,h,'reordered list preserves visible anchor; top stays top; flexible search and focus restoration pass');b.close()

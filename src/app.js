@@ -438,6 +438,12 @@ function avatar(d){
   if(d.avatar_id)watchPicture(wrap,"avatar:"+d.id+":"+d.avatar_id,route(d.id)+"/avatar");
   return wrap;
 }
+function paintRoomIdentity(d){
+  const title=d?.title||"Выберите чат",name=el("room-name");
+  if(name.textContent!==title)name.textContent=title;
+  if(d)name.title=title;else name.removeAttribute("title");
+  roomAvatar(d);
+}
 function roomAvatar(d){
   const key=d?JSON.stringify([d.id,d.title,d.avatar_id]):"";
   if(key===roomAvatarKey)return;roomAvatarKey=key;
@@ -711,7 +717,7 @@ function renderDialogs(){
 }
 async function listDialogs(){
   const next=checkedDialogs(await api("dialogs"));dialogs=next;lastList=Date.now();renderDialogs();
-  if(peer)roomAvatar(dialogs.find(d=>d.id===peer));
+  if(peer){const current=dialogs.find(d=>d.id===peer);if(current)paintRoomIdentity(current);}
 }
 function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
 function updateJump(){
@@ -1187,7 +1193,7 @@ async function select(id,keyboard=false){
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
   el("copy-status").textContent="";resetSelection();closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
-  pushBrowserChatMarker();el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
+  pushBrowserChatMarker();paintRoomIdentity(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
   try{await fetchHistory("open");}catch(e){handle(e);}
@@ -1197,7 +1203,7 @@ function back(restoreFocus=false){
   const previous=peer;
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
   el("copy-status").textContent="";resetSelection();closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
-  el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
+  el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(restoreFocus&&phase==="linked"){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
