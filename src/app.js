@@ -109,7 +109,8 @@ function checkedHistory(data){
       if(m.media.download!=null&&typeof m.media.download!=="boolean")throw malformedData();
       media={...m.media,label:optionalText(m.media.label),download:m.media.download===true,image_id:optionalIdentifier(m.media.image_id,true)};
     }
-    return {...m,id,text:optionalText(m.text),out:m.out===true,at:optionalText(m.at),sender_name:optionalText(m.sender_name),media};
+    const sender=(typeof m.sender==="string"||Number.isSafeInteger(m.sender))&&/^-?[0-9]{1,20}$/.test(String(m.sender))?String(m.sender):"";
+    return {...m,id,text:optionalText(m.text),out:m.out===true,at:optionalText(m.at),sender,sender_name:optionalText(m.sender_name),media};
   });
   messages.sort((a,b)=>a.id-b.id);
   return {messages,older:data.older};
@@ -584,11 +585,21 @@ function paintHistoryState(){
   show("retry-history",!!peer&&!rows.length&&historyState==="error");
   el("retry-history").disabled=offline||waiting||historyState==="loading";
 }
+function sameMessageGroup(previous,m,date,unread){
+  if(!previous||unread?.id===m.id||previous.out!==m.out||!date||!localDay(date))return false;
+  const earlier=previous.at?new Date(previous.at):null;
+  if(!earlier||localDay(earlier)!==localDay(date))return false;
+  const gap=date-earlier;
+  if(gap<0||gap>120000)return false;
+  // Incoming messages are grouped only with a real matching sender ID; names
+  // alone are not identities, and missing sender IDs must remain separate.
+  return m.out||!!m.sender&&m.sender===previous.sender&&m.sender_name===previous.sender_name;
+}
 function renderMessages({anchor=false,forceBottom=false}={}){
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
   const wasBottom=height-pos-rail.clientHeight<65;
   forgetPictureNodes(root);root.replaceChildren();
-  const now=new Date(),unread=unreadBoundary();lastRenderedDay=localDay(now);renderedUnreadCount=selectedUnreadCount();let previousDay="";
+  const now=new Date(),unread=unreadBoundary();lastRenderedDay=localDay(now);renderedUnreadCount=selectedUnreadCount();let previousDay="",previousMessage=null,previousEntry=null;
   show("jump-unread",!!unread);el("jump-unread").textContent=unread?"К непрочитанным ("+unread.count+")":"К непрочитанным";
   for(const m of rows){
     const date=m.at?new Date(m.at):null,dateKey=localDay(date);
@@ -603,6 +614,9 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     }
     const entry=node("li",undefined,m.out?"mine":"");
     entry.dataset.messageId=String(m.id);
+    const grouped=sameMessageGroup(previousMessage,m,date,unread);
+    if(grouped){entry.classList.add("group-next");previousEntry?.classList.add("group-before");}
+    previousMessage=m;previousEntry=entry;
     if(m.media?.image_id)entry.append(photoPreview(m));
     if(m.text)entry.append(messageText(m.text));
     if(m.media){
@@ -613,7 +627,10 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     }
     const time=dateKey?dateFormat.format(date):"";
     const meta=node("div",undefined,"message-meta");
-    meta.append(node("small",[m.out?"Вы":m.sender_name||"",time].filter(Boolean).join(" · ")));
+    const attribution=m.out?"Вы":m.sender_name||"";
+    const stamp=node("small",[grouped?"":attribution,time].filter(Boolean).join(" · "));
+    if(grouped&&attribution)stamp.prepend(node("span",attribution+" · ","sr-only"));
+    meta.append(stamp);
     if(m.text){
       const copy=node("button","⧉","quiet message-copy");copy.type="button";copy.dataset.copy=String(m.id);
       copy.title="Копировать";copy.setAttribute("aria-label","Копировать текст сообщения");meta.append(copy);

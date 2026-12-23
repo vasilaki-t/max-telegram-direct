@@ -1,0 +1,35 @@
+"""Local calendar labels, invalid timestamp, and paging with same-day boundary."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+def msg(i,t,who=None,out=False,name='Same Name'):return {'id':i,'text':f'Message {i}','out':out,'at':t,'sender':who,'sender_name':name}
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ values={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test','preview':'Text','unread':1}]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path.endswith('/history'):
+  data={'messages':[msg(1,'2026-12-23T10:00:00Z','1'),msg(2,'2026-12-23T10:00:30Z','1'),msg(3,'2026-12-23T10:01:00Z','2'),msg(4,'2026-12-23T10:01:30Z',None),msg(5,'2026-12-23T10:02:00Z',None),msg(6,'2026-12-23T10:03:00Z',out=True),msg(7,'2026-12-23T10:03:30Z',out=True),msg(8,'2026-12-23T10:08:00Z',out=True),msg(9,'2026-12-23T10:09:00Z','3'),msg(10,'2026-12-23T10:09:30Z','3')],'older':False}
+ else:data=values.get(path,{})
+ return route.fulfill(status=200,body=json.dumps(data),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,timezone_id='Asia/Yekaterinburg').new_page()
+ pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="10"]').wait_for()
+ grouped=pg.locator('.group-next').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.messageId)')
+ assert grouped==['2','7'],grouped
+ assert pg.locator('.group-before').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.messageId)')==['1','6']
+ assert pg.locator('[data-message-id="2"] .message-meta .sr-only').text_content()=='Same Name · '
+ assert pg.locator('[data-message-id="3"] .message-meta small').inner_text().startswith('Same Name')
+ assert pg.locator('.unread-divider').count()==1
+ assert pg.locator('[data-message-id]').count()==10 and pg.locator('[data-copy]').count()==10
+ assert pg.locator('[data-message-id="1"]').evaluate('(n)=>getComputedStyle(n).marginBottom')=='2px'
+ assert not errors,errors
+ print(w,'identity-safe visual groups, unread boundary, preserved attribution and copy controls pass');b.close()
