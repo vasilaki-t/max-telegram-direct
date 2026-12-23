@@ -44,9 +44,9 @@ function showMaxLaunch(){
   notice();booted=false;
   show("workspace",false);show("sync-bar",false);show("gate",true);show("link",false);show("retry-load",false);
   if(el("direct-load"))show("direct-load",false);
-  el("gate-title").textContent="Откройте приложение в MAX";
-  el("gate-copy").textContent="Чтобы войти, запустите мини-приложение из своего бота MAX.";
-  show("open-in-max",true);
+  el("gate-title").textContent="Вход в Telegram";
+  el("gate-copy").textContent="Можно воспользоваться веб-версией MAX в браузере или приложением MAX. Для доступа к личным чатам требуется подтверждённый сеанс.";
+  show("open-in-max",true);show("open-web-max",true);show("browser-entry-help",true);
   return true;
 }
 function timeoutSignal(ms){
@@ -463,15 +463,15 @@ async function boot(){
   if(booting)return;booting=true;
   try{
   notice();show("retry-load",false);if(el("direct-load"))show("direct-load",false);el("link").disabled=true;
-  if(el("open-in-max"))show("open-in-max",false);
+  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);
   const init=launchData();
-  if(!access&&!init&&showMaxLaunch())return;
   try{
     await configureApi();
     demo=(await api("mode")).demo;
     if(access){await api("web/session");}
     else if(!demo&&!init){
-      try{await api("web/session");}catch(e){gate({phase:"idle"});el("gate-copy").textContent="Откройте приложение из подключённого бота MAX.";throw e;}
+      if(apiOrigin!==location.origin){showMaxLaunch();return;}
+      try{await api("web/session");}catch(e){if(e.status===401){showMaxLaunch();return;}throw e;}
     }else{
       const auth=await api("auth","POST",{init_data:demo?"":init});
       if(typeof auth.access!=="string"||!auth.access)throw new Error("Сервер не выдал сеанс.");
