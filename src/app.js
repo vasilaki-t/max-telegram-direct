@@ -10,7 +10,8 @@ let historyTail=Promise.resolve(),historyController=null;
 let messageMatches=[],messageMatch=null,lastRenderedDay="";
 let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
-let viewerKey=null;
+let viewerKey=null,downloadTask=null;
+const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map();
 const pictureCache=new Map(), pictureJobs=new Map();
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
@@ -334,6 +335,59 @@ function stepPhotoViewer(delta){
   if(i<0||!photos[i+delta])return;
   viewerKey=photos[i+delta].key;paintPhotoViewer();
 }
+function paintDownloadButtons(){
+  for(const b of el("messages").querySelectorAll("[data-file]")){
+    b.disabled=!!downloadTask;
+    b.setAttribute("aria-busy",String(downloadTask?.mid===b.dataset.file));
+  }
+}
+function downloadNotice(text,active=false){
+  el("download-label").textContent=text;show("download-progress",!!text);show("download-cancel",active);
+}
+function cancelDownload(message=""){
+  const task=downloadTask;downloadTask=null;task?.controller.abort();
+  downloadNotice(message);paintDownloadButtons();
+}
+function checkDownload(task){
+  checkSession(task.epoch,task.origin);
+  if(downloadTask!==task||task.seq!==chatSeq||task.id!==peer||task.controller.signal.aborted)throw staleRequest();
+}
+function downloadFilename(header,label){
+  let name="";
+  const encoded=header?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  if(encoded)try{name=decodeURIComponent(encoded);}catch{}
+  if(!name)name=header?.match(/filename="?([^";]+)"?/i)?.[1]||"";
+  if(!name&&typeof label==="string"&&/\.[a-z0-9]{1,10}$/i.test(label))name=label;
+  name=name.replace(/[\/\\<>:"|?*\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,"_").trim().replace(/^\.+/,"").slice(0,160);
+  return name||"telegram.bin";
+}
+async function boundedFile(response,task){
+  const raw=response.headers.get("Content-Length");
+  const declared=raw&&/^\d+$/.test(raw)?Number(raw):null;
+  if(declared!==null&&declared>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+  if(!response.body){
+    if(declared===null)throw new Error("Не удалось проверить размер вложения.");
+    const blob=await response.blob();checkDownload(task);
+    if(blob.size>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+    return new Blob([blob],{type:"application/octet-stream"});
+  }
+  const reader=response.body.getReader(),chunks=[];let size=0,last=0;
+  try{
+    while(true){
+      const {value,done}=await reader.read();checkDownload(task);
+      if(done)break;
+      size+=value.byteLength;
+      if(size>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+      chunks.push(value);
+      if(Date.now()-last>250){
+        const progress=declared>0?Math.min(100,Math.round(size/declared*100))+"%":Math.max(1,Math.round(size/1024))+" КБ";
+        downloadNotice("Загрузка: "+progress,true);last=Date.now();
+      }
+    }
+    return new Blob(chunks,{type:"application/octet-stream"});
+  }catch(e){void reader.cancel().catch(()=>{});throw e;}
+  finally{reader.releaseLock();}
+}
 function closePhotoViewer(restoreFocus=true){
   const key=viewerKey;viewerKey=null;
   const dialog=el("photo-viewer");if(dialog.open)dialog.close();
@@ -412,7 +466,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   show("history-limit",!!peer&&older&&rows.length>=240);
   rail.scrollTop=anchor?pos+rail.scrollHeight-height:(forceBottom||wasBottom?rail.scrollHeight:pos);
   if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
-  updateMessageSearch(false);paintPhotoViewer();
+  updateMessageSearch(false);paintPhotoViewer();paintDownloadButtons();
 }
 function jumpToMatch(){
   if(messageMatch===null)return;
@@ -499,14 +553,14 @@ async function select(id){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer)rememberDraft(peer,el("write").value);
-  closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
+  cancelDownload();closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("composer",true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   try{await history("open");}catch(e){handle(e);}
 }
 function back(){
   if(peer)rememberDraft(peer,el("write").value);
-  closePhotoViewer(false);closeMessageSearch();show("find-message",false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
+  cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
 }
 function reset(){dialogs=[];dialogFilter="all";back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
@@ -718,19 +772,31 @@ document.addEventListener("keydown",e=>{
 });
 el("messages").addEventListener("click",async(e)=>{
   const photo=e.target.closest(".photo-preview");if(photo&&!photo.disabled){openPhotoViewer(photo.dataset.pictureKey);return;}
-  const b=e.target.closest("[data-file]");if(!b||!peer||b.disabled)return;
-  b.disabled=true;
-  const epoch=sessionEpoch,origin=apiOrigin,selected=peer;
+  const b=e.target.closest("[data-file]");if(!b||!peer||b.disabled||downloadTask||phase!=="linked")return;
+  const task={epoch:sessionEpoch,origin:apiOrigin,id:peer,seq:chatSeq,mid:b.dataset.file,controller:new AbortController()};
+  downloadTask=task;paintDownloadButtons();downloadNotice("Загрузка вложения…",true);
+  const timer=setTimeout(()=>{if(downloadTask===task)cancelDownload("Время загрузки истекло. Повторите попытку.");},45000);
   try{
     const headers=access&&accessOrigin===apiOrigin?{Authorization:"Bearer "+access}:{};
-    const r=await fetch(apiUrl(route(peer)+"/file/"+b.dataset.file),{headers,credentials:apiCredentials(),signal:timeoutSignal(25000)});
-    checkSession(epoch,origin);if(!r.ok)throw new Error("Не удалось скачать вложение.");
-    const blob=await r.blob();checkSession(epoch,origin);if(peer!==selected)throw staleRequest();
-    const url=URL.createObjectURL(blob), a=node("a");
-    a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([A-Za-z0-9._-]+)"/)?.[1]||"telegram.bin";
+    const r=await fetch(apiUrl(route(task.id)+"/file/"+encodeURIComponent(task.mid)),{headers,credentials:apiCredentials(),cache:"no-store",signal:task.controller.signal});
+    checkDownload(task);
+    if(!r.ok){const err=new Error("Не удалось скачать вложение.");err.status=r.status;throw err;}
+    const blob=await boundedFile(r,task);checkDownload(task);
+    const url=URL.createObjectURL(blob), a=node("a"),entry=rows.find(m=>String(m.id)===task.mid);
+    a.href=url;a.download=downloadFilename(r.headers.get("Content-Disposition"),entry?.media?.label);
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
-  }catch(err){handle(err);}finally{b.disabled=false;}
+    downloadNotice("Файл передан браузеру.");
+  }catch(err){
+    if(downloadTask===task&&!err.stale){
+      task.controller.abort();
+      downloadNotice(err.message||"Не удалось скачать вложение.");
+      if(err.status===401)handle(err);
+    }
+  }finally{
+    clearTimeout(timer);if(downloadTask===task){downloadTask=null;paintDownloadButtons();show("download-cancel",false);}
+  }
 });
+el("download-cancel").addEventListener("click",()=>cancelDownload("Загрузка отменена."));
 el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
 window.addEventListener("offline",paintSync);
 window.addEventListener("online",()=>{paintSync();if(phase==="linked")void refreshLinked(true);});

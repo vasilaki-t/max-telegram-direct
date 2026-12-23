@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.1d909e3549b7ac82.css"><script defer src="./assets/app.d1e3f9f99c37da61.js"></script>
+<link rel="stylesheet" href="./assets/app.1bf7809299b1fb7e.css"><script defer src="./assets/app.ee92526a44d0649f.js"></script>
 </head>
 <body>
 <div id="app">
@@ -62,6 +62,7 @@
       <div id="message-search" hidden><div class="message-search-line"><input id="message-query" type="search" placeholder="Поиск по загруженной истории" aria-label="Поиск сообщений" autocomplete="off"><button id="message-prev" class="quiet" type="button" aria-label="Предыдущее совпадение" disabled>↑</button><button id="message-next" class="quiet" type="button" aria-label="Следующее совпадение" disabled>↓</button><button id="message-close" class="quiet" type="button" aria-label="Закрыть поиск">×</button></div><small id="message-search-count" role="status">Поиск только в загруженной истории.</small></div>
       <div id="timeline"><button id="older" class="quiet" hidden>Раньше</button><p id="history-limit" class="fine" role="status" hidden>Загружено 240 сообщений. Более раннюю историю можно открыть в Telegram.</p><ul id="messages"></ul><p id="blank">Откройте диалог, чтобы увидеть историю.</p></div>
       <button id="jump-latest" type="button" class="quiet" hidden>↓ К новым сообщениям</button>
+      <div id="download-progress" hidden><small id="download-label" role="status"></small><button id="download-cancel" type="button" class="quiet">Отменить</button></div>
       <form id="composer" hidden>
         <label class="sr-only" for="write">Сообщение</label>
         <textarea id="write" rows="1" maxlength="4096" placeholder="Сообщение" aria-describedby="composer-count"></textarea>
