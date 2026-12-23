@@ -6,6 +6,7 @@ let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null;
+let messageMatches=[],messageMatch=null;
 const drafts=new Map(), pending=new Map();
 const pictureCache=new Map(), pictureJobs=new Map();
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
@@ -252,6 +253,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   forgetPictureNodes(root);root.replaceChildren();
   for(const m of rows){
     const entry=node("li",undefined,m.out?"mine":"");
+    entry.dataset.messageId=String(m.id);
     if(m.media?.image_id)entry.append(photoPreview(m));
     if(m.text)entry.append(node("div",m.text));
     if(m.media){
@@ -268,6 +270,44 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   show("history-limit",!!peer&&older&&rows.length>=240);
   rail.scrollTop=anchor?pos+rail.scrollHeight-height:(forceBottom||wasBottom?rail.scrollHeight:pos);
   if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
+  updateMessageSearch(false);
+}
+function jumpToMatch(){
+  if(messageMatch===null)return;
+  const rail=el("timeline"),target=Array.from(el("messages").children).find(n=>n.dataset.messageId===messageMatch);
+  if(!target)return;
+  const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
+  rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;
+}
+function updateMessageSearch(move=false){
+  const q=el("message-query").value.trim().toLocaleLowerCase("ru");
+  const active=!el("message-search").hidden&&!!q;
+  messageMatches=active?rows.filter(m=>[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&x.toLocaleLowerCase("ru").includes(q))).map(m=>String(m.id)):[];
+  if(!messageMatches.includes(messageMatch))messageMatch=messageMatches.at(-1)??null;
+  for(const n of el("messages").children){
+    n.classList.toggle("message-match",messageMatches.includes(n.dataset.messageId));
+    n.classList.toggle("message-match-current",messageMatch!==null&&n.dataset.messageId===messageMatch);
+  }
+  const index=messageMatches.indexOf(messageMatch);
+  el("message-prev").disabled=index<=0;
+  el("message-next").disabled=index<0||index===messageMatches.length-1;
+  el("message-search-count").textContent=!active?"Поиск только в загруженной истории.":index<0?"В загруженной истории не найдено.":(index+1)+" из "+messageMatches.length+" · загруженная история";
+  if(move)jumpToMatch();
+}
+function stepMessageSearch(delta){
+  const index=messageMatches.indexOf(messageMatch)+delta;
+  if(index<0||index>=messageMatches.length)return;
+  messageMatch=messageMatches[index];updateMessageSearch(true);
+}
+function closeMessageSearch(restoreFocus=false){
+  show("message-search",false);el("find-message").setAttribute("aria-expanded","false");
+  el("message-query").value="";messageMatch=null;updateMessageSearch(false);
+  if(restoreFocus&&peer)el("find-message").focus();
+}
+function openMessageSearch(){
+  if(!peer)return;
+  show("message-search",true);el("find-message").setAttribute("aria-expanded","true");el("message-query").focus();
+  updateMessageSearch(false);
 }
 function mergeRows(items){
   const map=new Map(rows.map(m=>[m.id,m]));
@@ -317,14 +357,14 @@ async function select(id){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer)drafts.set(peer,el("write").value);
-  cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
+  closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
-  show("composer",true);composerState();el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
+  show("find-message",true);show("composer",true);composerState();el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
   try{await history("open");}catch(e){handle(e);}
 }
 function back(){
   if(peer)drafts.set(peer,el("write").value);
-  cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
+  closeMessageSearch();show("find-message",false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
 }
 function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
@@ -418,6 +458,15 @@ el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-pee
 el("search").addEventListener("input",renderDialogs);
 el("back").addEventListener("click",back);
 el("jump-latest").addEventListener("click",toLatest);
+el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
+el("message-query").addEventListener("input",()=>{messageMatch=null;updateMessageSearch(true);});
+el("message-prev").addEventListener("click",()=>stepMessageSearch(-1));
+el("message-next").addEventListener("click",()=>stepMessageSearch(1));
+el("message-close").addEventListener("click",()=>closeMessageSearch(true));
+el("message-query").addEventListener("keydown",e=>{
+  if(e.key==="Escape"){e.preventDefault();closeMessageSearch(true);}
+  if(e.key==="Enter"){e.preventDefault();stepMessageSearch(e.shiftKey?1:-1);}
+});
 el("timeline").addEventListener("scroll",()=>{if(unreadWhileBrowsing&&nearLatest()){unreadWhileBrowsing=0;updateJump();}},{passive:true});
 el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled)return;b.disabled=true;
