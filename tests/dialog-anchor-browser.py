@@ -1,10 +1,12 @@
 """Navigate chats by keyboard, respect filtered results/IME, restore mobile focus."""
 import json,sys
+from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-state={'ids':list(range(1,81)),'rename':{}}
+now=datetime.now(timezone.utc).replace(second=0,microsecond=0)
+state={'ids':list(range(1,81)),'rename':{},'at':{1:now.isoformat(),2:(now-timedelta(days=2)).isoformat(),3:'broken',4:42}}
 def title(i):return state['rename'].get(i) or {12:"Семён Иванов",13:"Ёлка дома",14:"Иван Семёнов"}.get(i,f"Chat {i}")
 def mock(route):
  u=urlparse(route.request.url);path=u.path
@@ -14,12 +16,20 @@ def mock(route):
  if u.hostname!='first.trycloudflare.com':return route.abort()
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':title(i),'preview':'Смета янвАрь' if i==12 else 'Test','unread':0} for i in state['ids']]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':title(i),'preview':'Смета янвАрь' if i==12 else 'Test','unread':3 if i==1 else 0,'at':state['at'].get(i)} for i in state['ids']]},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="80"]').wait_for()
+ a=pg.locator('[data-peer="1"]');stamp=a.locator('.dialog-time')
+ assert stamp.inner_text()==pg.evaluate('(d)=>dialogStamp(new Date(d),new Date())',state['at'][1])
+ assert a.locator('.badge').bounding_box()['y']>stamp.bounding_box()['y']
+ assert pg.locator('[data-peer="2"] .dialog-time').count()==1
+ assert pg.locator('[data-peer="3"] .dialog-time,[data-peer="4"] .dialog-time,[data-peer="5"] .dialog-time').count()==0
+ state['at'][1]=(now-timedelta(days=12)).isoformat();pg.evaluate('()=>listDialogs()')
+ assert a.locator('.dialog-time').inner_text()==pg.evaluate('(d)=>dialogStamp(new Date(d),new Date())',state['at'][1])
+ assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
  pg.evaluate('()=>el("dialogs").scrollTop=1200')
  anchor=pg.evaluate('()=>{const r=el("dialogs"),top=r.getBoundingClientRect().top,b=[...r.querySelectorAll("[data-peer]")].find(b=>b.getBoundingClientRect().bottom>top);return [b.dataset.peer,b.getBoundingClientRect().top-top]}')
  state['ids']=[81,82,83]+state['ids'];pg.evaluate('()=>listDialogs()')

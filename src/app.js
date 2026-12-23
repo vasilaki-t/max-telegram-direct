@@ -21,6 +21,16 @@ const previewLimit=2*1024*1024,previewCacheLimit=24*1024*1024;let pictureBytes=0
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
 const dateFormat=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"});
 const dayFormat=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"});
+const dialogDateFormat=new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit"});
+const dialogYearFormat=new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit",year:"2-digit"});
+const dialogWeekdayFormat=new Intl.DateTimeFormat("ru-RU",{weekday:"short"});
+function dialogStamp(date,now){
+  if(!localDay(date))return "";
+  if(localDay(date)===localDay(now))return dateFormat.format(date);
+  const week=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6);
+  if(date>=week&&date<now)return dialogWeekdayFormat.format(date);
+  return date.getFullYear()===now.getFullYear()?dialogDateFormat.format(date):dialogYearFormat.format(date);
+}
 function localDay(d){
   return d&&!Number.isNaN(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"):"";
 }
@@ -94,7 +104,7 @@ function checkedDialogs(data){
     if(!id||! /^-?[0-9]{1,20}$/.test(id)||ids.has(id))throw malformedData();
     ids.add(id);
     if(d.unread!=null&&(!Number.isSafeInteger(d.unread)||d.unread<0))throw malformedData();
-    return {...d,id,title:optionalText(d.title)||"Чат Telegram",preview:optionalText(d.preview),unread:d.unread??0,avatar_id:optionalIdentifier(d.avatar_id,true)};
+    return {...d,id,title:optionalText(d.title)||"Чат Telegram",preview:optionalText(d.preview),unread:d.unread??0,at:typeof d.at==="string"?d.at:"",avatar_id:optionalIdentifier(d.avatar_id,true)};
   });
 }
 function checkedHistory(data){
@@ -699,7 +709,8 @@ function renderDialogs(){
   const selectedOptions=Number(includePreview)+Number(favoriteFirst);
   el("list-options").textContent="Настройки"+(selectedOptions?" ("+selectedOptions+")":"");
   if(favoriteFirst&&dialogFilter==="all")list.sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
-  const key=JSON.stringify([term,includePreview,favoriteFirst,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
+  const now=new Date();
+  const key=JSON.stringify([term,includePreview,favoriteFirst,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
   if(key===dialogRenderKey)return;
   const view=JSON.stringify([term,includePreview,favoriteFirst,dialogFilter]),sameView=view===dialogViewKey;
   dialogRenderKey=key;dialogViewKey=view;
@@ -714,6 +725,8 @@ function renderDialogs(){
     const li=node("li",undefined,"dialog-row"), btn=node("button",undefined,"dialog-open");
     btn.type="button";btn.dataset.peer=d.id;btn.setAttribute("aria-current",String(d.id===peer));
     btn.append(avatar(d),node("strong",d.title));
+    const date=d.at?new Date(d.at):null,stamp=dialogStamp(date,now);
+    if(stamp){const time=node("time",stamp,"dialog-time");time.dateTime=date.toISOString();time.title=dayFormat.format(date)+" "+dateFormat.format(date);btn.append(time);}
     if(d.unread>0)btn.append(node("small",String(d.unread),"badge"));
     const foundInPreview=!!term&&includePreview&&!titleMatch(d)&&previewMatch(d);
     btn.append(node("span",foundInPreview?"Последнее: "+d.preview:hasDraft(d.id)?"Черновик":d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)&&!foundInPreview?" draft-indicator":"")));
