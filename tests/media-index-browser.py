@@ -18,7 +18,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path'},{'id':4,'text':'Plain text'},{'id':5,'text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path and https://another.example/long?x=2. javascript:alert(1)'},{'id':4,'text':'Plain text'},{'id':5,'text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  if path.endswith('/file/2'):return route.fulfill(status=200,body=b'%PDF-synthetic',headers={**headers,'Content-Type':'application/octet-stream'})
  if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=sample.wav'})
  if path.endswith('/photo/1'):return route.fulfill(status=404,headers=headers)
@@ -38,6 +38,17 @@ with sync_playwright() as p:
  pg.locator('[data-media-filter="file"]').click()
  assert pg.locator('[data-media-message]').count()==3 and pg.locator('[data-media-message="2"]').is_visible()
  pg.locator('[data-media-filter="link"]').click();assert pg.locator('[data-media-message="3"]').is_visible()
+ links=pg.locator('#media-list .catalog-link')
+ assert links.count()==2 and links.nth(0).get_attribute('href')=='https://safe.example/path'
+ assert links.nth(1).get_attribute('href')=='https://another.example/long?x=2'
+ assert links.nth(0).get_attribute('target')=='_blank' and links.nth(0).get_attribute('rel')=='noopener noreferrer'
+ assert links.nth(0).get_attribute('referrerpolicy')=='no-referrer'
+ assert pg.locator('#media-browser').is_visible()
+ # A real click opens only the explicitly chosen link; intercept the popup on the test context.
+ pg.context.route('https://safe.example/**',lambda route:route.fulfill(status=200,body='synthetic destination'))
+ with pg.expect_popup() as popup:links.nth(0).click()
+ popup.value.wait_for_load_state();assert popup.value.url=='https://safe.example/path'
+ popup.value.close();assert pg.locator('#media-browser').is_visible()
  pg.locator('[data-media-filter="photo"]').click();assert pg.locator('[data-media-message="1"]').is_visible()
  pg.locator('[data-media-message="1"]').click();assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')

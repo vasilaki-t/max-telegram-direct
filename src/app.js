@@ -970,7 +970,7 @@ function mediaRecords(){
     if(links?.length)categories.push("link");
     const label=m.media?.label||(m.media?.image_id?"Фото":m.media?"Вложение":links?.[0]?.textContent||"");
     const date=m.at?new Date(m.at):null;
-    return {id:String(m.id),categories,label,download:!!m.media?.download,preview:m.media?.download?(audioExtension(label)?"audio":videoExtension(label)?"video":textExtension(label)?"text-preview":!m.media.label||normalizeChatSearch(m.media.label)==="вложение"?"media-preview":""):"",day:localDay(date)?dayFormat.format(date):"",searchText:[label,m.text,m.sender_name,...Array.from(links||[],n=>n.textContent)].filter(Boolean).join(" ")};
+    return {id:String(m.id),categories,label,links:Array.from(links||[],n=>({href:n.href,label:n.textContent})),download:!!m.media?.download,preview:m.media?.download?(audioExtension(label)?"audio":videoExtension(label)?"video":textExtension(label)?"text-preview":!m.media.label||normalizeChatSearch(m.media.label)==="вложение"?"media-preview":""):"",day:localDay(date)?dayFormat.format(date):"",searchText:[label,m.text,m.sender_name,...Array.from(links||[],n=>n.textContent)].filter(Boolean).join(" ")};
   }).filter(item=>item.categories.length).reverse();
 }
 function paintMediaBrowser(){
@@ -985,7 +985,7 @@ function paintMediaBrowser(){
     b.textContent=name+" ("+count+")";b.setAttribute("aria-pressed",String(f===mediaFilter));
   }
   el("media-count").textContent=matches.length+" · только в загруженной истории";
-  const root=el("media-list"),focused=document.activeElement?.dataset?.mediaMessage,activeAction=document.activeElement?.dataset?.catalogAction,activeId=document.activeElement?.dataset?.catalogId;root.replaceChildren();
+  const root=el("media-list"),focused=document.activeElement?.dataset?.mediaMessage,activeAction=document.activeElement?.dataset?.catalogAction,activeId=document.activeElement?.dataset?.catalogId,activeLink=document.activeElement?.dataset?.catalogLink;root.replaceChildren();
   for(const item of matches){
     const li=node("li"),b=node("button",undefined,"quiet");
     b.type="button";b.dataset.mediaMessage=item.id;
@@ -998,10 +998,19 @@ function paintMediaBrowser(){
       if(item.preview)action(item.preview,item.preview==="audio"?"▶ Прослушать":item.preview==="video"?"▶ Смотреть":item.preview==="text-preview"?"▤ Открыть текст":"▶ Проверить");
       action("file","↓ Скачать");li.append(actions);
     }
+    if(item.links.length){
+      const actions=node("div",undefined,"catalog-links");
+      for(const [i,entry] of item.links.entries()){
+        const link=node("a",entry.label,"catalog-link");link.href=entry.href;link.target="_blank";
+        link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.title=entry.href;
+        link.dataset.catalogLink=item.id+":"+i;link.setAttribute("aria-label","Открыть ссылку "+entry.href);actions.append(link);
+      }
+      li.append(actions);
+    }
     root.append(li);
   }
   if(!matches.length)root.append(node("li",term?"В загруженных вложениях ничего не найдено.":"В загруженной истории ничего нет.","fine"));
-  if(focused||activeAction)([...root.querySelectorAll("[data-media-message],[data-catalog-action]")].find(b=>!b.disabled&&(focused?b.dataset.mediaMessage===focused:b.dataset.catalogAction===activeAction&&b.dataset.catalogId===activeId))||el("media-query")).focus({preventScroll:true});
+  if(focused||activeAction||activeLink)([...root.querySelectorAll("[data-media-message],[data-catalog-action],[data-catalog-link]")].find(b=>!b.disabled&&(focused?b.dataset.mediaMessage===focused:activeLink?b.dataset.catalogLink===activeLink:b.dataset.catalogAction===activeAction&&b.dataset.catalogId===activeId))||el("media-query")).focus({preventScroll:true});
 }
 function closeMediaBrowser(restoreFocus=true){
   const dialog=el("media-browser");if(dialog.open)dialog.close();
