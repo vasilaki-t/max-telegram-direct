@@ -7,6 +7,7 @@ let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null;
 let messageMatches=[],messageMatch=null;
+let lastSync=0,syncProblem=false,syncManual=false;
 const drafts=new Map(), pending=new Map();
 const pictureCache=new Map(), pictureJobs=new Map();
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
@@ -18,7 +19,8 @@ function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit
 function staleRequest(){const e=new Error("Запрос относится к закрытому сеансу.");e.stale=true;return e;}
 function checkSession(epoch,origin){if(epoch!==sessionEpoch||origin!==apiOrigin)throw staleRequest();}
 function invalidateAuth(){
-  sessionEpoch++;access="";accessOrigin="";booted=false;busy=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
+  sessionEpoch++;access="";accessOrigin="";booted=false;busy=false;bg=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
+  lastSync=0;syncProblem=false;syncManual=false;
   reset();gate({phase:"idle"});
 }
 function launchData(){
@@ -39,7 +41,7 @@ function showMaxLaunch(){
   const link=el("open-in-max");
   if(!link?.getAttribute("href"))return false;
   notice();booted=false;
-  show("workspace",false);show("gate",true);show("link",false);show("retry-load",false);
+  show("workspace",false);show("sync-bar",false);show("gate",true);show("link",false);show("retry-load",false);
   if(el("direct-load"))show("direct-load",false);
   el("gate-title").textContent="Откройте приложение в MAX";
   el("gate-copy").textContent="Чтобы войти, запустите мини-приложение из своего бота MAX.";
@@ -77,7 +79,7 @@ async function api(path,method="GET",data,signal){
     checkSession(epoch,origin);
     const retry=r.headers.get("Retry-After");
     const e=new Error(typeof msg==="string"?msg:"Проверьте данные запроса.");
-    e.status=r.status;e.retry=Number(retry)||0;throw e;
+    e.status=r.status;e.retry=r.status===429?Math.max(1,Number(retry)||15):0;throw e;
   }
   const result=await r.json();checkSession(epoch,origin);return result;
 }
@@ -95,7 +97,7 @@ function handle(e){
 function gate(data){
   phase=data.phase;
   const linked=phase==="linked", qr=phase==="qr", password=phase==="password";
-  show("workspace",linked);show("gate",!linked);show("unlink",linked&&!demo);
+  show("workspace",linked);show("gate",!linked);show("unlink",linked&&!demo);paintSync();
   if(!linked)show("notify",false);
   show("qr-panel",qr);show("password-panel",password);show("cancel",qr||password);show("link",!linked&&!qr&&!password);
   el("link").disabled=!booted||phase==="other";
@@ -375,10 +377,49 @@ async function showNotifications(){
   el("notify").setAttribute("aria-pressed",String(p.enabled));
   el("notify").title=p.last==="error"?"Последнее уведомление MAX не принял. Проверьте настройки бота.":p.enabled?"Уведомления в MAX включены":"Уведомления в MAX выключены";
 }
+function paintSync(){
+  const linked=phase==="linked";
+  show("sync-bar",linked);
+  if(!linked)return;
+  const offline=navigator.onLine===false,wait=Date.now()<blockedUntil;
+  let label=lastSync?"Обновлено в "+dateFormat.format(new Date(lastSync)):"Загрузка чатов…";
+  if(offline)label=lastSync?"Нет сети · показаны предыдущие данные":"Нет сети";
+  else if(wait)label="Сервер просит подождать";
+  else if(bg&&(syncManual||!lastSync))label="Обновляем чаты…";
+  else if(syncProblem)label=lastSync?"Не удалось обновить · показаны предыдущие данные":"Не удалось загрузить чаты";
+  if(el("sync-label").textContent!==label)el("sync-label").textContent=label;
+  el("sync-label").classList.toggle("sync-error",offline||syncProblem||wait);
+  el("refresh-chats").disabled=offline||wait||bg;
+  el("refresh-chats").setAttribute("aria-busy",String(bg));
+}
+async function refreshLinked(force=false,initial=false){
+  paintSync();
+  if(!booted||phase!=="linked"||bg||(!initial&&busy)||navigator.onLine===false||Date.now()<blockedUntil)return;
+  const epoch=sessionEpoch;
+  bg=true;syncManual=force;paintSync();
+  try{
+    let updated=false;
+    if(force||Date.now()-lastList>14000){await listDialogs();updated=true;}
+    if(epoch!==sessionEpoch)return;
+    if(peer){await history();updated=true;}
+    if(epoch!==sessionEpoch)return;
+    if(updated){lastSync=Date.now();syncProblem=false;}
+    if(!demo&&Date.now()-lastPref>45000){
+      try{await showNotifications();}catch(e){if(e.status===401||e.status===429)throw e;}
+    }
+  }catch(e){
+    if(epoch!==sessionEpoch||e.stale)return;
+    if(e.status===401){handle(e);return;}
+    if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;
+    syncProblem=true;
+  }finally{
+    if(epoch===sessionEpoch){bg=false;syncManual=false;paintSync();}
+  }
+}
 async function refreshState(){
   const state=await api("telegram/status");
   const before=phase;gate(state);
-  if(state.phase==="linked"&&before!=="linked"){await listDialogs();await showNotifications();}
+  if(state.phase==="linked"&&before!=="linked")await refreshLinked(true,true);
 }
 async function boot(){
   if(booting)return;booting=true;
@@ -423,14 +464,14 @@ el("direct-load")?.addEventListener("click",()=>{
 });
 el("link").addEventListener("click",async()=>{
   if(busy||!booted)return;busy=true;notice();el("link").disabled=true;
-  try{gate(await api("telegram/qr","POST"));if(phase==="linked"){await listDialogs();await showNotifications();}}
+  try{gate(await api("telegram/qr","POST"));if(phase==="linked")await refreshLinked(true,true);}
   catch(e){handle(e);}
   finally{busy=false;el("link").disabled=!booted||phase==="other";}
 });
 el("password-panel").addEventListener("submit",async e=>{
   e.preventDefault();if(busy)return;busy=true;notice();
   const input=el("password"), password=input.value;input.value="";
-  try{gate(await api("telegram/password","POST",{password}));await listDialogs();await showNotifications();}
+  try{gate(await api("telegram/password","POST",{password}));if(phase==="linked")await refreshLinked(true,true);}
   catch(err){handle(err);}finally{busy=false;}
 });
 el("cancel").addEventListener("click",async()=>{
@@ -512,15 +553,16 @@ el("messages").addEventListener("click",async(e)=>{
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
   }catch(err){handle(err);}finally{b.disabled=false;}
 });
+el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
+window.addEventListener("offline",paintSync);
+window.addEventListener("online",()=>{paintSync();if(phase==="linked")void refreshLinked(true);});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&phase==="linked")void refreshLinked(true);});
 setInterval(async()=>{
-  if(!booted||busy||bg||document.hidden||Date.now()<blockedUntil)return;
-  bg=true;
-  try{
-    if(phase==="linked"){
-      if(peer)await history();
-      if(Date.now()-lastList>14000)await listDialogs();
-      if(!demo&&Date.now()-lastPref>45000)await showNotifications();
-    }else if(phase==="qr"||phase==="other")await refreshState();
-  }catch(e){handle(e);}finally{bg=false;}
+  if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}
+  if(!booted||busy||bg||document.hidden||Date.now()<blockedUntil||navigator.onLine===false)return;
+  const epoch=sessionEpoch;bg=true;
+  try{if(phase==="qr"||phase==="other")await refreshState();}
+  catch(e){if(epoch===sessionEpoch)handle(e);}
+  finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
 },4000);
 void boot();

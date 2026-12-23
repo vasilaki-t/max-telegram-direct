@@ -34,3 +34,8 @@
 #message-search-count{display:block;margin-top:4px;font-size:.8rem}
 #messages li.message-match{outline:1px solid var(--accent)}
 #messages li.message-match-current{outline:3px solid var(--accent);outline-offset:1px}
+
+#sync-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 12px;border-bottom:1px solid var(--line);background:var(--paper)}
+#sync-label{font-size:.78rem;overflow-wrap:anywhere}
+#sync-label.sync-error{color:var(--text);font-weight:600}
+#refresh-chats{min-height:36px;flex:none;font-size:.82rem}
