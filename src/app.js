@@ -12,7 +12,7 @@ let historyTail=Promise.resolve(),historyController=null,historyState="idle",his
 let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0,searchScan=null,searchScanResult="";
 let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
-let viewerKey=null,downloadTask=null,audioUrl="",audioMid="",mediaFilter="all",mediaRenderKey="";
+let viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",mediaFilter="all",mediaRenderKey="";
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
 const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
@@ -489,9 +489,9 @@ function stepPhotoViewer(delta){
   viewerKey=photos[i+delta].key;paintPhotoViewer();
 }
 function paintDownloadButtons(){
-  for(const b of el("messages").querySelectorAll("[data-file],[data-audio],[data-video],[data-media-preview]")){
+  for(const b of el("messages").querySelectorAll("[data-file],[data-audio],[data-video],[data-media-preview],[data-text-preview]")){
     b.disabled=!!downloadTask;
-    b.setAttribute("aria-busy",String(downloadTask?.mid===(b.dataset.file||b.dataset.audio||b.dataset.video||b.dataset.mediaPreview)));
+    b.setAttribute("aria-busy",String(downloadTask?.mid===(b.dataset.file||b.dataset.audio||b.dataset.video||b.dataset.mediaPreview||b.dataset.textPreview)));
   }
   paintMediaBrowser();
 }
@@ -514,6 +514,18 @@ function downloadFilename(header,label){
   if(!name&&typeof label==="string"&&/\.[a-z0-9]{1,10}$/i.test(label))name=label;
   name=name.replace(/[\/\\<>:"|?*\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,"_").trim().replace(/^\.+/,"").slice(0,160);
   return name||"telegram.bin";
+}
+function textExtension(name){return typeof name==="string"?name.toLowerCase().match(/\.(txt|csv|tsv|md|json|log)$/)?.[1]||"":"";}
+function closeTextViewer(restoreFocus=true){
+  const id=textMid;textMid="";const dialog=el("text-viewer");if(dialog.open)dialog.close();
+  el("text-viewer-name").textContent="Текстовый файл";el("text-viewer-content").textContent="";
+  if(restoreFocus&&id)[...el("messages").querySelectorAll("[data-text-preview]")].find(b=>b.dataset.textPreview===id)?.focus({preventScroll:true});
+}
+async function openTextViewer(blob,name,task){
+  let value;try{value=new TextDecoder("utf-8",{fatal:true}).decode(await blob.arrayBuffer());}catch{throw new Error("Файл не в кодировке UTF-8. Можно скачать его отдельно.");}
+  checkDownload(task);
+  if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))throw new Error("Это не обычный текстовый файл. Можно скачать его отдельно.");
+  closeTextViewer(false);textMid=task.mid;el("text-viewer-name").textContent=name;el("text-viewer-content").textContent=value||"Пустой файл";el("text-viewer").showModal();el("text-viewer-close").focus();
 }
 function audioExtension(name){return typeof name==="string"?name.toLowerCase().match(/\.(ogg|opus|mp3|wav|m4a|aac|flac)$/)?.[1]||"":"";}
 function videoExtension(name){return typeof name==="string"?name.toLowerCase().match(/\.(mp4|webm|ogv)$/)?.[1]||"":"";}
@@ -580,13 +592,14 @@ function openAudioViewer(blob,mime,name,id){
   el("audio-viewer").showModal();el("audio-close").focus();
 }
 async function boundedFile(response,task){
+  const limit=task.text?256*1024:fileLimit,tooLarge=task.text?"Просмотр текста доступен до 256 КБ. Скачайте файл отдельно.":"Вложения доступны до 20 МБ.";
   const raw=response.headers.get("Content-Length");
   const declared=raw&&/^\d+$/.test(raw)?Number(raw):null;
-  if(declared!==null&&declared>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+  if(declared!==null&&declared>limit)throw new Error(tooLarge);
   if(!response.body){
     if(declared===null)throw new Error("Не удалось проверить размер вложения.");
     const blob=await response.blob();checkDownload(task);
-    if(blob.size>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+    if(blob.size>limit)throw new Error(tooLarge);
     return new Blob([blob],{type:"application/octet-stream"});
   }
   const reader=response.body.getReader(),chunks=[];let size=0,last=0;
@@ -595,7 +608,7 @@ async function boundedFile(response,task){
       const {value,done}=await reader.read();checkDownload(task);
       if(done)break;
       size+=value.byteLength;
-      if(size>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+      if(size>limit)throw new Error(tooLarge);
       chunks.push(value);
       if(Date.now()-last>250){
         const progress=declared>0?Math.min(100,Math.round(size/declared*100))+"%":Math.max(1,Math.round(size/1024))+" КБ";
@@ -791,6 +804,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
         const b=node("button","↓ "+name,"quiet");b.type="button";b.dataset.file=String(m.id);entry.append(b);
         if(audioExtension(name)){const play=node("button","▶ Прослушать","quiet");play.type="button";play.dataset.audio=String(m.id);entry.append(play);}
         else if(videoExtension(name)){const play=node("button","▶ Смотреть","quiet");play.type="button";play.dataset.video=String(m.id);entry.append(play);}
+        else if(textExtension(name)){const read=node("button","▤ Открыть текст","quiet");read.type="button";read.dataset.textPreview=String(m.id);entry.append(read);}
         else if(!m.media.label||normalizeChatSearch(m.media.label)==="вложение"){const play=node("button","▶ Проверить медиа","quiet");play.type="button";play.dataset.mediaPreview=String(m.id);entry.append(play);}
       }else entry.append(node("small",name+" · просмотр в Telegram"));
     }
@@ -855,7 +869,7 @@ function mediaRecords(){
     if(links?.length)categories.push("link");
     const label=m.media?.label||(m.media?.image_id?"Фото":m.media?"Вложение":links?.[0]?.textContent||"");
     const date=m.at?new Date(m.at):null;
-    return {id:String(m.id),categories,label,download:!!m.media?.download,preview:m.media?.download?(audioExtension(label)?"audio":videoExtension(label)?"video":!m.media.label||normalizeChatSearch(m.media.label)==="вложение"?"media-preview":""):"",day:localDay(date)?dayFormat.format(date):"",searchText:[label,m.text,m.sender_name,...Array.from(links||[],n=>n.textContent)].filter(Boolean).join(" ")};
+    return {id:String(m.id),categories,label,download:!!m.media?.download,preview:m.media?.download?(audioExtension(label)?"audio":videoExtension(label)?"video":textExtension(label)?"text-preview":!m.media.label||normalizeChatSearch(m.media.label)==="вложение"?"media-preview":""):"",day:localDay(date)?dayFormat.format(date):"",searchText:[label,m.text,m.sender_name,...Array.from(links||[],n=>n.textContent)].filter(Boolean).join(" ")};
   }).filter(item=>item.categories.length).reverse();
 }
 function paintMediaBrowser(){
@@ -880,7 +894,7 @@ function paintMediaBrowser(){
     if(item.download){
       const actions=node("div",undefined,"catalog-actions");
       const action=(kind,label)=>{const button=node("button",label,"quiet");button.type="button";button.dataset.catalogAction=kind;button.dataset.catalogId=item.id;button.disabled=!!downloadTask;button.setAttribute("aria-label",label+" "+item.label);actions.append(button);};
-      if(item.preview)action(item.preview,item.preview==="audio"?"▶ Прослушать":item.preview==="video"?"▶ Смотреть":"▶ Проверить");
+      if(item.preview)action(item.preview,item.preview==="audio"?"▶ Прослушать":item.preview==="video"?"▶ Смотреть":item.preview==="text-preview"?"▤ Открыть текст":"▶ Проверить");
       action("file","↓ Скачать");li.append(actions);
     }
     root.append(li);
@@ -1074,7 +1088,7 @@ async function select(id,keyboard=false){
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
+  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
   pushBrowserChatMarker();el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
@@ -1084,7 +1098,7 @@ function back(restoreFocus=false){
   browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
+  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(restoreFocus&&phase==="linked"){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
@@ -1354,7 +1368,7 @@ el("media-list").addEventListener("click",e=>{
   const action=e.target.closest("[data-catalog-action]");
   if(action){
     if(action.disabled||!peer||phase!=="linked"||downloadTask)return;
-    const kind=action.dataset.catalogAction;if(!["file","audio","video","media-preview"].includes(kind))return;
+    const kind=action.dataset.catalogAction;if(!["file","audio","video","media-preview","text-preview"].includes(kind))return;
     const id=action.dataset.catalogId,entry=[...el("messages").querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===id);
     const target=entry?.querySelector("[data-"+kind+"]");if(!target||target.disabled)return;
     jumpToMediaMessage(id);target.focus({preventScroll:true});target.click();return;
@@ -1381,11 +1395,14 @@ el("audio-close").addEventListener("click",()=>closeAudioViewer());
 el("audio-viewer").addEventListener("cancel",e=>{e.preventDefault();closeAudioViewer();});
 el("audio-viewer").addEventListener("click",e=>{if(e.target===el("audio-viewer"))closeAudioViewer();});
 for(const id of ["audio-player","video-player"])el(id).addEventListener("error",()=>{if(audioUrl&&!el(id).hidden)el("audio-status").textContent="Браузер не поддерживает этот медиафайл. Можно скачать его отдельно.";});
+el("text-viewer-close").addEventListener("click",()=>closeTextViewer());
+el("text-viewer").addEventListener("cancel",e=>{e.preventDefault();closeTextViewer();});
+el("text-viewer").addEventListener("click",e=>{if(e.target===el("text-viewer"))closeTextViewer();});
 el("messages").addEventListener("click",async(e)=>{
   const copy=e.target.closest("[data-copy]");if(copy){if(!copy.disabled)await copyMessage(copy);return;}
   const photo=e.target.closest(".photo-preview");if(photo&&!photo.disabled){openPhotoViewer(photo.dataset.pictureKey);return;}
-  const b=e.target.closest("[data-file],[data-audio],[data-video],[data-media-preview]");if(!b||!peer||b.disabled||downloadTask||phase!=="linked")return;
-  const task={epoch:sessionEpoch,origin:apiOrigin,id:peer,seq:chatSeq,mid:b.dataset.file||b.dataset.audio||b.dataset.video||b.dataset.mediaPreview,audio:!!b.dataset.audio,video:!!b.dataset.video,generic:!!b.dataset.mediaPreview,controller:new AbortController()};
+  const b=e.target.closest("[data-file],[data-audio],[data-video],[data-media-preview],[data-text-preview]");if(!b||!peer||b.disabled||downloadTask||phase!=="linked")return;
+  const task={epoch:sessionEpoch,origin:apiOrigin,id:peer,seq:chatSeq,mid:b.dataset.file||b.dataset.audio||b.dataset.video||b.dataset.mediaPreview||b.dataset.textPreview,audio:!!b.dataset.audio,video:!!b.dataset.video,generic:!!b.dataset.mediaPreview,text:!!b.dataset.textPreview,controller:new AbortController()};
   downloadTask=task;paintDownloadButtons();downloadNotice("Загрузка вложения…",true);
   const timer=setTimeout(()=>{if(downloadTask===task)cancelDownload("Время загрузки истекло. Повторите попытку.");},45000);
   try{
@@ -1395,6 +1412,7 @@ el("messages").addEventListener("click",async(e)=>{
     if(!r.ok){const err=new Error("Не удалось скачать вложение.");err.status=r.status;throw err;}
     const blob=await boundedFile(r,task);checkDownload(task);
     const entry=rows.find(m=>String(m.id)===task.mid),name=downloadFilename(r.headers.get("Content-Disposition"),entry?.media?.label);
+    if(task.text){await openTextViewer(blob,name,task);downloadNotice("");return;}
     if(task.audio||task.video||task.generic){
       const mime=task.generic?await genericMediaMime(blob,name):task.audio?await audioMime(blob,audioExtension(name)||audioExtension(entry?.media?.label)):await videoMime(blob,videoExtension(name)||videoExtension(entry?.media?.label));checkDownload(task);
       if(!mime)throw new Error(task.generic?"Не удалось определить поддерживаемый медиаформат. Можно скачать вложение.":task.video?"Неподдерживаемый видеофайл. Попробуйте скачать вложение.":"Неподдерживаемый аудиофайл. Попробуйте скачать вложение.");
