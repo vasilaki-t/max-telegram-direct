@@ -8,7 +8,7 @@ let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
-let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0;
+let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0,searchScan=null,searchScanResult="";
 let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
 let viewerKey=null,downloadTask=null,mediaFilter="all",mediaRenderKey="";
@@ -586,6 +586,7 @@ function updateJump(){
   b.disabled=returningLatest||loadingLater;b.textContent=returningLatest?"Загружаем последние сообщения…":!historyWindow&&unreadWhileBrowsing?"↓ Новые сообщения: "+unreadWhileBrowsing:"↓ К последним сообщениям";
 }
 async function toLatest(){
+  stopSearchScan();
   if(historyWindow){
     if(returningLatest)return;
     const seq=chatSeq;returningLatest=true;updateJump();notice();
@@ -803,10 +804,37 @@ function jumpToMatch(){
   const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
   rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;
 }
+function paintSearchScan(active){
+  const button=el("search-older");show("search-older",active&&(older||!!searchScan));
+  button.textContent=searchScan?"Остановить":"Искать раньше";
+  button.disabled=!searchScan&&(!older||navigator.onLine===false||Date.now()<blockedUntil);
+}
+function stopSearchScan(){
+  if(!searchScan)return;
+  searchScan=null;searchScanResult="";updateMessageSearch(false);
+}
+async function searchEarlier(){
+  if(searchScan){stopSearchScan();return;}
+  const term=normalizeChatSearch(el("message-query").value);
+  if(!term||!peer||!older||navigator.onLine===false||Date.now()<blockedUntil)return;
+  const scan={seq:chatSeq,term,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
+  try{
+    for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
+      const first=rows[0]?.id;
+      await history("older");if(searchScan!==scan||chatSeq!==scan.seq)return;
+      scan.pages++;updateMessageSearch(false);
+      const found=messageMatches.filter(id=>Number(id)<first).at(-1);
+      if(found){messageMatch=found;searchScanResult="Найдено раньше.";updateMessageSearch(true);return;}
+      if(rows[0]?.id===first)break;
+    }
+    if(searchScan===scan)searchScanResult=older?"За "+scan.pages+" страниц совпадений нет. Можно искать дальше.":"Достигнуто начало истории.";
+  }catch(e){if(searchScan===scan&&chatSeq===scan.seq){searchScanResult="Поиск прервался. Повторите попытку.";handle(e);}}
+  finally{if(searchScan===scan){searchScan=null;updateMessageSearch(false);}}
+}
 function updateMessageSearch(move=false){
-  const q=el("message-query").value.trim().toLocaleLowerCase("ru");
+  const q=normalizeChatSearch(el("message-query").value);
   const active=!el("message-search").hidden&&!!q;
-  messageMatches=active?rows.filter(m=>[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&x.toLocaleLowerCase("ru").includes(q))).map(m=>String(m.id)):[];
+  messageMatches=active?rows.filter(m=>[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q))).map(m=>String(m.id)):[];
   if(!messageMatches.includes(messageMatch))messageMatch=messageMatches.at(-1)??null;
   for(const n of el("messages").children){
     n.classList.toggle("message-match",messageMatches.includes(n.dataset.messageId));
@@ -816,6 +844,9 @@ function updateMessageSearch(move=false){
   el("message-prev").disabled=index<=0;
   el("message-next").disabled=index<0||index===messageMatches.length-1;
   el("message-search-count").textContent=!active?"Поиск только в загруженной истории.":index<0?"В загруженной истории не найдено.":(index+1)+" из "+messageMatches.length+" · загруженная история";
+  if(searchScan)el("message-search-count").textContent="Ищем раньше… "+searchScan.pages+" / 5";
+  else if(active&&searchScanResult)el("message-search-count").textContent+=" · "+searchScanResult;
+  paintSearchScan(active);
   if(move)jumpToMatch();
 }
 function stepMessageSearch(delta){
@@ -824,6 +855,7 @@ function stepMessageSearch(delta){
   messageMatch=messageMatches[index];updateMessageSearch(true);
 }
 function closeMessageSearch(restoreFocus=false){
+  searchScan=null;searchScanResult="";
   show("message-search",false);el("find-message").setAttribute("aria-expanded","false");
   el("message-query").value="";messageMatch=null;updateMessageSearch(false);
   if(restoreFocus&&peer)el("find-message").focus();
@@ -1120,13 +1152,14 @@ el("banner-close").addEventListener("click",()=>notice());
 el("jump-latest").addEventListener("click",toLatest);
 el("history-later").addEventListener("click",async()=>{
   if(!historyWindow||!historyForward.length||loadingLater||returningLatest)return;
-  const seq=chatSeq;loadingLater=true;updateJump();notice();
+  stopSearchScan();const seq=chatSeq;loadingLater=true;updateJump();notice();
   try{await history("newer");}catch(e){handle(e);}
   finally{if(seq===chatSeq){loadingLater=false;updateJump();}}
 });
 el("jump-unread").addEventListener("click",jumpUnread);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
-el("message-query").addEventListener("input",()=>{messageMatch=null;updateMessageSearch(true);});
+el("message-query").addEventListener("input",()=>{searchScan=null;searchScanResult="";messageMatch=null;updateMessageSearch(true);});
+el("search-older").addEventListener("click",()=>void searchEarlier());
 el("message-prev").addEventListener("click",()=>stepMessageSearch(-1));
 el("message-next").addEventListener("click",()=>stepMessageSearch(1));
 el("message-close").addEventListener("click",()=>closeMessageSearch(true));
@@ -1141,7 +1174,7 @@ el("retry-history").addEventListener("click",async()=>{
   try{await history("open");}catch(e){handle(e);}
 });
 el("older").addEventListener("click",async()=>{
-  const b=el("older");if(b.disabled)return;b.disabled=true;
+  const b=el("older");if(b.disabled||searchScan)return;b.disabled=true;
   try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
 });
 el("write").addEventListener("input",composerState);

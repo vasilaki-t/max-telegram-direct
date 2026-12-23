@@ -101,3 +101,5 @@
 #messages li.group-before{margin-bottom:2px;border-bottom-left-radius:4px}#messages li.group-next{border-top-left-radius:4px}#messages li.mine.group-before{border-bottom-left-radius:12px;border-bottom-right-radius:4px}#messages li.mine.group-next{border-top-left-radius:12px;border-top-right-radius:4px}
 
 #history-nav{display:flex;justify-content:center;gap:4px;flex:none}#history-later{align-self:center;margin:4px 0;font-weight:600;color:var(--link);min-height:38px;flex:none}#history-nav #jump-latest{margin-inline:0}@media(max-width:640px){#history-later{min-height:28px;margin-block:2px;padding:2px 8px;font-size:.74rem}}
+
+.message-search-footer{display:flex;align-items:center;gap:6px;justify-content:space-between}.message-search-footer small{min-width:0;flex:1}#search-older{flex:none;min-height:30px;padding:3px 6px;font-size:.75rem}
