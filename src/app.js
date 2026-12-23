@@ -7,7 +7,7 @@ let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
-let historyTail=Promise.resolve(),historyController=null;
+let historyTail=Promise.resolve(),historyController=null,historyState="idle";
 let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0;
 let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
@@ -209,7 +209,7 @@ function handle(e){
     else if(browserMode&&standaloneEnabled&&apiOrigin===location.origin)showBrowserEntry();else showMaxLaunch();
     notice("Сеанс истёк. Повторите вход.");return;
   }
-  if(e.status===429 && e.retry)blockedUntil=Date.now()+e.retry*1000;
+  if(e.status===429 && e.retry){blockedUntil=Date.now()+e.retry*1000;paintHistoryState();}
   notice(e.message);
 }
 function gate(data){
@@ -559,6 +559,13 @@ function jumpUnread(){
   const target=el("messages").querySelector(".unread-divider");if(!target)return;
   const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;
 }
+function paintHistoryState(){
+  const offline=navigator.onLine===false,waiting=Date.now()<blockedUntil;
+  const label=!peer?"Откройте диалог, чтобы увидеть историю.":historyState==="loading"?"Загружаем историю…":historyState==="error"?(offline?"Нет сети. История не загружена.":waiting?"Сервер просит подождать.":"Не удалось загрузить историю."):"Нет сообщений";
+  el("blank").textContent=label;show("blank",!rows.length);
+  show("retry-history",!!peer&&!rows.length&&historyState==="error");
+  el("retry-history").disabled=offline||waiting||historyState==="loading";
+}
 function renderMessages({anchor=false,forceBottom=false}={}){
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
   const wasBottom=height-pos-rail.clientHeight<65;
@@ -595,8 +602,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     }
     entry.append(meta);root.append(entry);
   }
-  el("blank").textContent=peer?"Нет сообщений":"Откройте диалог, чтобы увидеть историю.";
-  show("blank",!rows.length);show("older",!!peer&&older&&rows.length<240);
+  paintHistoryState();show("older",!!peer&&older&&rows.length<240);
   show("history-limit",!!peer&&older&&rows.length>=240);
   rail.scrollTop=anchor?pos+rail.scrollHeight-height:(forceBottom||wasBottom?rail.scrollHeight:pos);
   if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
@@ -743,13 +749,15 @@ async function readHistory(kind,seq,id){
     notice("Загружено 240 сообщений. Более раннюю историю откройте в Telegram.");
     return;
   }
+  if(!rows.length&&historyState!=="ready"){historyState="loading";paintHistoryState();}
   const controller=new AbortController();historyController=controller;
   const timer=setTimeout(()=>controller.abort(),28000);
   let data;
   try{data=checkedHistory(await api(route(id)+"/history"+(first?"?before="+first:""),"GET",undefined,controller.signal));}
-  catch(e){if(seq!==chatSeq||id!==peer)return;throw e;}
+  catch(e){if(seq!==chatSeq||id!==peer)return;if(!rows.length){historyState="error";paintHistoryState();}throw e;}
   finally{clearTimeout(timer);if(historyController===controller)historyController=null;}
   if(seq!==chatSeq||id!==peer)return;
+  historyState="ready";paintHistoryState();
   const previous=JSON.stringify(rows),previousOlder=older,wasBottom=nearLatest(),lastId=rows.at(-1)?.id;
   if(kind==="open"||kind==="older"||!rows.length)older=data.older;
   if(kind==="latest" && rows.length && data.messages.length){
@@ -775,7 +783,7 @@ async function select(id,keyboard=false){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer)rememberDraft(peer,el("write").value);
-  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
+  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyState="loading";unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
@@ -784,7 +792,7 @@ async function select(id,keyboard=false){
 function back(restoreFocus=false){
   const previous=peer;
   if(peer)rememberDraft(peer,el("write").value);
-  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
+  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(restoreFocus&&phase==="linked"){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
@@ -799,6 +807,7 @@ async function showNotifications(){
   el("notify").title=p.last==="error"?"Последнее уведомление MAX не принял. Проверьте настройки бота.":p.enabled?"Уведомления в MAX включены":"Уведомления в MAX выключены";
 }
 function paintSync(){
+  paintHistoryState();
   const linked=phase==="linked";
   show("sync-bar",linked);
   if(!linked)return;
@@ -992,6 +1001,11 @@ el("message-query").addEventListener("keydown",e=>{
   if(e.key==="Enter"){e.preventDefault();stepMessageSearch(e.shiftKey?1:-1);}
 });
 el("timeline").addEventListener("scroll",()=>{if(unreadWhileBrowsing&&nearLatest())unreadWhileBrowsing=0;updateJump();},{passive:true});
+el("retry-history").addEventListener("click",async()=>{
+  if(!peer||historyState!=="error"||el("retry-history").disabled)return;
+  historyState="loading";paintHistoryState();notice();
+  try{await history("open");}catch(e){handle(e);}
+});
 el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled)return;b.disabled=true;
   try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
