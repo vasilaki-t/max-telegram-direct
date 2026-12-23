@@ -5,6 +5,10 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
 calls=[]
+import io,wave
+f=io.BytesIO()
+with wave.open(f,'wb') as a:a.setnchannels(1);a.setsampwidth(2);a.setframerate(8000);a.writeframes(bytes(16000))
+wav=f.getvalue()
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -15,11 +19,13 @@ def mock(route):
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path'},{'id':4,'text':'Plain text'},{'id':5,'text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path.endswith('/file/2'):return route.fulfill(status=200,body=b'%PDF-synthetic',headers={**headers,'Content-Type':'application/octet-stream'})
+ if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=sample.wav'})
  if path.endswith('/photo/1'):return route.fulfill(status=404,headers=headers)
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
- pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="4"]').wait_for()
  pg.locator('#chat-media').click()
  assert pg.locator('#media-browser').is_visible()
@@ -36,9 +42,17 @@ with sync_playwright() as p:
  pg.locator('[data-media-message="1"]').click();assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')
  assert pg.locator('#media-list li').count()==0 and pg.locator('#media-query').input_value()==''
+ assert not any('/file/' in path for path in calls)
+ pg.locator('#chat-media').click();pg.locator('[data-media-filter="audio"]').click();pg.locator('[data-catalog-action="audio"][data-catalog-id="5"]').click()
+ pg.locator('#audio-viewer').wait_for(state='visible');pg.wait_for_function('()=>el("audio-player").readyState>=1')
+ assert pg.locator('#media-browser').is_hidden() and pg.evaluate('()=>el("audio-player").paused')
+ pg.locator('#audio-close').click()
+ pg.locator('#chat-media').click();pg.locator('[data-media-filter="file"]').click()
+ with pg.expect_download() as dl:pg.locator('[data-catalog-action="file"][data-catalog-id="2"]').click()
+ assert dl.value.path().read_bytes()==b'%PDF-synthetic' and pg.locator('#media-browser').is_hidden()
  pg.locator('#chat-media').click();pg.evaluate('()=>select("2")')
  assert pg.locator('#media-browser').is_hidden() and pg.locator('#media-list li').count()==0
  pg.locator('#chat-media').click();assert pg.get_by_text('В загруженной истории ничего нет.').is_visible()
- assert not any('/file/' in path for path in calls)
+ assert [path for path in calls if '/file/' in path]==['/api/dialogs/1/file/5','/api/dialogs/1/file/2']
  assert not errors,errors
  print(w,'loaded media categories, jump, empty state and chat-switch cleanup pass');b.close()
