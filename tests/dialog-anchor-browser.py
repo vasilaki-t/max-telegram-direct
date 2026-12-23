@@ -14,7 +14,7 @@ def mock(route):
  if u.hostname!='first.trycloudflare.com':return route.abort()
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':title(i),'preview':'Test','unread':0} for i in state['ids']]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':title(i),'preview':'Смета янвАрь' if i==12 else 'Test','unread':0} for i in state['ids']]},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -28,6 +28,11 @@ with sync_playwright() as p:
  pg.evaluate('()=>el("dialogs").scrollTop=0');state['ids']=[84]+state['ids'];pg.evaluate('()=>listDialogs()')
  assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='84' and pg.evaluate('()=>el("dialogs").scrollTop')==0
  pg.locator('#search').fill('иванов   семен');assert pg.locator('[data-peer]').count()==1 and pg.locator('[data-peer="12"]').is_visible()
+ pg.locator('#search').fill('смета январь');assert pg.locator('[data-peer]').count()==0
+ pg.locator('#search-preview').check();assert pg.locator('[data-peer="12"]').is_visible() and pg.locator('#dialog-search-count').inner_text()=='Найдено чатов: 1 · имя и последнее сообщение'
+ assert pg.locator('[data-peer="12"] .dialog-preview').inner_text()=='Последнее: Смета янвАрь'
+ pg.locator('#search').fill('иванов смета');assert pg.locator('[data-peer="12"]').is_visible()
+ pg.locator('#search-preview').uncheck();assert pg.locator('[data-peer]').count()==0
  pg.locator('#search').fill('елка');assert pg.locator('[data-peer="13"]').is_visible()
  pg.locator('#search').fill('');assert pg.evaluate('()=>el("dialogs").scrollTop')==0
  pg.locator('[data-peer="84"]').focus();state['ids'].remove(84);pg.evaluate('()=>listDialogs()');assert pg.evaluate('()=>document.activeElement.id')=='search'

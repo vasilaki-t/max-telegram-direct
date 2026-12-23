@@ -681,11 +681,15 @@ function renderDialogs(){
     b.textContent=label+(count?" ("+count+")":"");
     b.setAttribute("aria-pressed",String(f===dialogFilter));
   }
-  const list=dialogs.filter(d=>tokens.every(token=>normalizeChatSearch(d.title).includes(token))&&
+  const includePreview=el("search-preview").checked;
+  const titleMatch=d=>tokens.every(token=>normalizeChatSearch(d.title).includes(token));
+  const previewMatch=d=>includePreview&&tokens.every(token=>normalizeChatSearch(d.title+" "+d.preview).includes(token));
+  const list=dialogs.filter(d=>(titleMatch(d)||previewMatch(d))&&
     (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
-  const key=JSON.stringify([term,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
+  show("dialog-search-count",!!term);el("dialog-search-count").textContent="Найдено чатов: "+list.length+(includePreview?" · имя и последнее сообщение":" · имя");
+  const key=JSON.stringify([term,includePreview,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
   if(key===dialogRenderKey)return;
-  const view=JSON.stringify([term,dialogFilter]),sameView=view===dialogViewKey;
+  const view=JSON.stringify([term,includePreview,dialogFilter]),sameView=view===dialogViewKey;
   dialogRenderKey=key;dialogViewKey=view;
   const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite;
   // The server may reorder recent dialogs on every refresh. Keep the first
@@ -699,7 +703,9 @@ function renderDialogs(){
     btn.type="button";btn.dataset.peer=d.id;btn.setAttribute("aria-current",String(d.id===peer));
     btn.append(avatar(d),node("strong",d.title));
     if(d.unread>0)btn.append(node("small",String(d.unread),"badge"));
-    btn.append(node("span",hasDraft(d.id)?"Черновик":d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)?" draft-indicator":"")));
+    const foundInPreview=!!term&&includePreview&&!titleMatch(d)&&previewMatch(d);
+    btn.append(node("span",foundInPreview?"Последнее: "+d.preview:hasDraft(d.id)?"Черновик":d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)&&!foundInPreview?" draft-indicator":"")));
+    if(foundInPreview)btn.title=d.preview;
     const star=node("button",favorites.has(d.id)?"★":"☆","dialog-star");
     star.type="button";star.dataset.favorite=d.id;star.setAttribute("aria-pressed",String(favorites.has(d.id)));
     star.title=(favorites.has(d.id)?"Убрать из избранного: ":"В избранное до выхода: ")+d.title;star.setAttribute("aria-label",star.title);
@@ -1209,7 +1215,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
+function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -1397,7 +1403,7 @@ el("dialogs").addEventListener("keydown",e=>{
   else if(e.key==="End"){e.preventDefault();focusDialog(list.at(-1));}
   else if(e.key==="Escape"){e.preventDefault();el("search").focus();}
 });
-el("search").addEventListener("input",renderDialogs);
+el("search").addEventListener("input",renderDialogs);el("search-preview").addEventListener("change",renderDialogs);
 el("search").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
   const list=dialogButtons();
