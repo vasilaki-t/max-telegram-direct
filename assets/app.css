@@ -19,3 +19,5 @@
 .photo-preview img{width:100%;height:100%;object-fit:contain;display:block}
 .max-launch{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border-radius:10px;text-decoration:none;font-weight:600}
 .max-launch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#send-status{grid-column:1/-1;display:block;font-size:.78rem;color:var(--muted, #737b87);line-height:1.3}
+#send-status[hidden]{display:none}

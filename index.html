@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark"><title>Telegram в MAX</title>
-<link rel="stylesheet" href="./assets/app.css"><script defer src="./assets/app.js?v=20261223-4"></script>
+<link rel="stylesheet" href="./assets/app.css?v=20261223-5"><script defer src="./assets/app.js?v=20261223-5"></script>
 </head>
 <body>
 <div id="app">
@@ -47,7 +47,8 @@
       <form id="composer" hidden>
         <label class="sr-only" for="write">Сообщение</label>
         <textarea id="write" rows="1" maxlength="4096" placeholder="Сообщение"></textarea>
-        <button class="primary" id="send">Отправить</button>
+        <button class="primary" id="send" disabled>Отправить</button>
+        <small id="send-status" role="status" hidden></small>
       </form>
     </article>
   </main>

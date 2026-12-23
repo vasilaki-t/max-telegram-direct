@@ -15,7 +15,7 @@ function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit
 function staleRequest(){const e=new Error("Запрос относится к закрытому сеансу.");e.stale=true;return e;}
 function checkSession(epoch,origin){if(epoch!==sessionEpoch||origin!==apiOrigin)throw staleRequest();}
 function invalidateAuth(){
-  sessionEpoch++;access="";accessOrigin="";booted=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
+  sessionEpoch++;access="";accessOrigin="";booted=false;busy=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
   reset();gate({phase:"idle"});
 }
 function launchData(){
@@ -108,6 +108,13 @@ function gate(data){
   if(!password)el("password").value="";
 }
 function route(id){return "dialogs/"+encodeURIComponent(id);}
+function composerState(){
+  const text=el("write").value,p=peer?pending.get(peer):undefined,send=el("send");
+  const status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
+  el("send-status").textContent=status;show("send-status",!!status);
+  send.disabled=!peer||phase!=="linked"||busy||!text.trim();
+  send.setAttribute("aria-busy",String(p?.status==="sending"));
+}
 const pictureObserver=typeof IntersectionObserver==="function"?new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting)queuePicture(entry.target);
 },{rootMargin:"100px"}):null;
@@ -275,15 +282,15 @@ async function select(id){
   if(peer)drafts.set(peer,el("write").value);
   peer=id;chatSeq++;rows=[];older=false;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
-  show("composer",true);el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
+  show("composer",true);composerState();el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
   try{await history("open");}catch(e){handle(e);}
 }
 function back(){
   if(peer)drafts.set(peer,el("write").value);
   peer="";chatSeq++;rows=[];older=false;
-  el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);renderMessages();renderDialogs();
+  el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
 }
-function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";renderDialogs();}
+function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -377,22 +384,31 @@ el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled)return;b.disabled=true;
   try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
 });
+el("write").addEventListener("input",composerState);
 el("composer").addEventListener("submit",async e=>{
-  e.preventDefault();if(!peer||busy)return;
-  const id=peer,text=el("write").value;
+  e.preventDefault();if(!peer||busy||phase!=="linked")return;
+  const epoch=sessionEpoch,id=peer,text=el("write").value;
   if(!text.trim())return;
-  busy=true; el("send").disabled=true; notice();
+  busy=true;notice();
   const prior=pending.get(id);
   const requestId=prior?.text===text?prior.key:crypto.randomUUID();
-  pending.set(id,{text,key:requestId});
+  pending.set(id,{text,key:requestId,status:"sending"});composerState();
   try{
     await api(route(id)+"/send","POST",{text,request_id:requestId});
-    pending.delete(id);drafts.delete(id);
+    pending.delete(id);
+    if(drafts.get(id)===text)drafts.delete(id);
     if(peer===id&&el("write").value===text)el("write").value="";
-    await history();
+    if(peer===id){
+      try{await history();}catch(err){handle(err);}
+    }
+  }catch(err){
+    if(epoch===sessionEpoch&&!err.stale){
+      pending.set(id,{text,key:requestId,status:"failed"});
+      if(peer===id)handle(err);else if(err.status===401)handle(err);
+    }
+  }finally{
+    if(epoch===sessionEpoch){busy=false;composerState();}
   }
-  catch(err){handle(err);}
-  finally{busy=false;el("send").disabled=false;}
 });
 el("messages").addEventListener("click",async(e)=>{
   const b=e.target.closest("[data-file]");if(!b||!peer||b.disabled)return;
