@@ -4,6 +4,7 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefi
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
+let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
 const drafts=new Map(), pending=new Map();
 const pictureCache=new Map(), pictureJobs=new Map();
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
@@ -203,6 +204,8 @@ function avatar(d){
   return wrap;
 }
 function roomAvatar(d){
+  const key=d?JSON.stringify([d.id,d.title,d.avatar_id]):"";
+  if(key===roomAvatarKey)return;roomAvatarKey=key;
   const mount=el("room-avatar");forgetPictureNodes(mount);mount.replaceChildren();
   if(d)mount.append(avatar(d));
   mount.hidden=!d;
@@ -217,6 +220,9 @@ function renderDialogs(){
   const term=el("search").value.toLocaleLowerCase("ru");
   const root=el("dialogs");
   const list=dialogs.filter(d=>!term||d.title.toLocaleLowerCase("ru").includes(term));
+  const key=JSON.stringify([term,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id])]);
+  if(key===dialogRenderKey)return;
+  dialogRenderKey=key;const focus=document.activeElement?.dataset?.peer;
   forgetPictureNodes(root);root.replaceChildren();
   for(const d of list){
     const li=node("li"), btn=node("button");
@@ -227,11 +233,18 @@ function renderDialogs(){
     li.append(btn);root.append(li);
   }
   if(!list.length)root.append(node("li",term?"Ничего не найдено":"Нет недавних диалогов","fine"));
+  if(focus)Array.from(root.querySelectorAll("[data-peer]")).find(b=>b.dataset.peer===focus)?.focus({preventScroll:true});
 }
 async function listDialogs(){
   dialogs=(await api("dialogs")).dialogs;lastList=Date.now();renderDialogs();
   if(peer)roomAvatar(dialogs.find(d=>d.id===peer));
 }
+function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
+function updateJump(){
+  const b=el("jump-latest");show("jump-latest",!!peer&&unreadWhileBrowsing>0);
+  b.textContent="↓ Новые сообщения: "+unreadWhileBrowsing;
+}
+function toLatest(){el("timeline").scrollTop=el("timeline").scrollHeight;unreadWhileBrowsing=0;updateJump();}
 function renderMessages({anchor=false,forceBottom=false}={}){
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
   const wasBottom=height-pos-rail.clientHeight<65;
@@ -252,6 +265,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   el("blank").textContent=peer?"Нет сообщений":"Откройте диалог, чтобы увидеть историю.";
   show("blank",!rows.length);show("older",!!peer&&older);
   rail.scrollTop=anchor?pos+rail.scrollHeight-height:(forceBottom||wasBottom?rail.scrollHeight:pos);
+  if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
 }
 function mergeRows(items){
   const map=new Map(rows.map(m=>[m.id,m]));
@@ -268,26 +282,31 @@ async function history(kind="latest"){
   }
   const data=await api(route(id)+"/history"+(first?"?before="+first:""));
   if(seq!==chatSeq||id!==peer)return;
+  const previous=JSON.stringify(rows),previousOlder=older,wasBottom=nearLatest(),lastId=rows.at(-1)?.id;
   if(kind==="open"||kind==="older"||!rows.length)older=data.older;
   if(kind==="latest" && rows.length && data.messages.length){
     const firstRecent=data.messages[0].id,lastRecent=data.messages.at(-1).id,have=new Set(data.messages.map(x=>x.id));
     rows=rows.filter(m=>m.id<firstRecent||m.id>lastRecent||have.has(m.id));
   }
+  if(kind==="latest"&&!wasBottom&&lastId!==undefined){
+    const seen=new Set(rows.map(m=>m.id));unreadWhileBrowsing+=data.messages.filter(m=>m.id>lastId&&!m.out&&!seen.has(m.id)).length;
+  }
   mergeRows(data.messages);
+  if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older){updateJump();return;}
   renderMessages({anchor:kind==="older",forceBottom:kind==="open"});
 }
 async function select(id){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer)drafts.set(peer,el("write").value);
-  peer=id;chatSeq++;rows=[];older=false;notice();
+  peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("composer",true);composerState();el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
   try{await history("open");}catch(e){handle(e);}
 }
 function back(){
   if(peer)drafts.set(peer,el("write").value);
-  peer="";chatSeq++;rows=[];older=false;
+  peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
 }
 function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
@@ -380,6 +399,8 @@ el("unlink").addEventListener("click",async()=>{
 el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer);});
 el("search").addEventListener("input",renderDialogs);
 el("back").addEventListener("click",back);
+el("jump-latest").addEventListener("click",toLatest);
+el("timeline").addEventListener("scroll",()=>{if(unreadWhileBrowsing&&nearLatest()){unreadWhileBrowsing=0;updateJump();}},{passive:true});
 el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled)return;b.disabled=true;
   try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
