@@ -1,0 +1,42 @@
+"""Growing composer, limits, and deliberate keyboard send without IME duplicates."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+sends=[]
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ if path.endswith('/send'):sends.append(route.request.post_data_json)
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Editor test','preview':'Old','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':'message '+str(i)+' test '*12,'out':False} for i in range(1,50)], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.get_by_text('message 49 test '*0+'message 49',exact=False).last.wait_for()
+ field=pg.locator('#write');initial=field.bounding_box()['height']
+ field.fill('\n'.join(['Text row']*12));assert field.bounding_box()['height']>initial+30
+ assert field.bounding_box()['height']<=h*0.25+2
+ assert pg.locator('#composer-count').inner_text()==f"{len(field.input_value())} / 4096"
+ assert pg.evaluate('()=>nearLatest()')
+ field.fill('One');assert field.bounding_box()['height']<=initial+2
+ field.press('End');field.press('Enter');field.press('T')
+ assert field.input_value()=='One\nT' and not sends
+ field.dispatch_event('keydown',{'key':'Enter','ctrlKey':True,'isComposing':True});assert not sends
+ field.dispatch_event('keydown',{'key':'Enter','ctrlKey':True,'repeat':True});assert not sends
+ with pg.expect_request(lambda r:r.url.endswith('/send')):field.press('Control+Enter')
+ pg.wait_for_function('()=>document.querySelector("#write").value===""')
+ assert len(sends)==1 and sends[0]['text']=='One\nT'
+ assert pg.locator('#composer-count').inner_text()=='0 / 4096'
+ assert field.bounding_box()['height']<=initial+2
+ field.fill('x'*4096);assert pg.locator('#composer-count').inner_text()=='4096 / 4096'
+ pg.evaluate('()=>{const f=document.querySelector("#write");f.value="x".repeat(4097);f.dispatchEvent(new Event("input"));}')
+ assert pg.locator('#send').is_disabled()
+ assert not errors,errors
+ print(w,'composer grows/shrinks, count matches, Enter newline, explicit send and IME/repeat safeguards pass');b.close()

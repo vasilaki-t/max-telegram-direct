@@ -181,11 +181,24 @@ function gate(data){
   if(!password)el("password").value="";
 }
 function route(id){return "dialogs/"+encodeURIComponent(id);}
+function sizeComposer(){
+  const field=el("write"),rail=el("timeline");
+  if(!field.getClientRects().length)return;
+  const atBottom=nearLatest(),selectionTop=field.scrollTop;
+  field.style.height="auto";
+  const limit=Math.max(44,Math.floor((window.visualViewport?.height??window.innerHeight)*0.25));
+  field.style.height=Math.min(limit,Math.max(44,field.scrollHeight+2))+"px";
+  field.scrollTop=selectionTop;
+  if(atBottom)rail.scrollTop=rail.scrollHeight;
+}
 function composerState(){
   const text=el("write").value,p=peer?pending.get(peer):undefined,send=el("send");
   const status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
   el("send-status").textContent=status;show("send-status",!!status);
-  send.disabled=!peer||phase!=="linked"||busy||!text.trim();
+  send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096;
+  el("composer-count").textContent=text.length+" / 4096";
+  el("composer-count").classList.toggle("near-limit",text.length>=4000);
+  sizeComposer();
   send.setAttribute("aria-busy",String(p?.status==="sending"));
   if(peer)rememberDraft(peer,text);
   renderDialogs();
@@ -488,7 +501,7 @@ async function select(id){
   if(peer)rememberDraft(peer,el("write").value);
   closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
-  show("find-message",true);show("composer",true);composerState();el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
+  show("find-message",true);show("composer",true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   try{await history("open");}catch(e){handle(e);}
 }
 function back(){
@@ -660,10 +673,17 @@ el("older").addEventListener("click",async()=>{
   try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
 });
 el("write").addEventListener("input",composerState);
+el("write").addEventListener("keydown",e=>{
+  if(e.key!=="Enter"||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+  e.preventDefault();
+  if(!e.repeat&&!el("send").disabled)el("composer").requestSubmit(el("send"));
+});
+window.addEventListener("resize",sizeComposer);
+window.visualViewport?.addEventListener("resize",sizeComposer);
 el("composer").addEventListener("submit",async e=>{
   e.preventDefault();if(!peer||busy||phase!=="linked")return;
   const epoch=sessionEpoch,id=peer,text=el("write").value;
-  if(!text.trim())return;
+  if(!text.trim()||text.length>4096)return;
   busy=true;notice();
   const prior=pending.get(id);
   const requestId=prior?.text===text?prior.key:crypto.randomUUID();
@@ -673,6 +693,7 @@ el("composer").addEventListener("submit",async e=>{
     pending.delete(id);
     if(drafts.get(id)===text)drafts.delete(id);
     if(peer===id&&el("write").value===text)el("write").value="";
+    composerState();
     if(peer===id){
       try{await history();}catch(err){handle(err);}
     }

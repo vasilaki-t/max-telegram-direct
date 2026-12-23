@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.e1410aa0b01c2782.css"><script defer src="./assets/app.c6b644b535ecefe7.js"></script>
+<link rel="stylesheet" href="./assets/app.1d909e3549b7ac82.css"><script defer src="./assets/app.d1e3f9f99c37da61.js"></script>
 </head>
 <body>
 <div id="app">
@@ -64,8 +64,9 @@
       <button id="jump-latest" type="button" class="quiet" hidden>↓ К новым сообщениям</button>
       <form id="composer" hidden>
         <label class="sr-only" for="write">Сообщение</label>
-        <textarea id="write" rows="1" maxlength="4096" placeholder="Сообщение"></textarea>
+        <textarea id="write" rows="1" maxlength="4096" placeholder="Сообщение" aria-describedby="composer-count"></textarea>
         <button class="primary" id="send" disabled>Отправить</button>
+        <div class="composer-meta"><small id="composer-shortcut">Ctrl/⌘ + Enter — отправить</small><small id="composer-count">0 / 4096</small></div>
         <small id="send-status" role="status" hidden></small>
       </form>
     </article>
