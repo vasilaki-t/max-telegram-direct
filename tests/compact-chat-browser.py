@@ -25,6 +25,9 @@ with sync_playwright() as p:
  assert pg.locator('#app-toolbar').is_visible() and pg.locator('#sync-bar').is_visible()
  assert pg.locator('#unlink').is_visible() and pg.locator('#refresh-chats').is_visible()
  assert pg.locator('#chat-tools').get_attribute('aria-expanded')=='true'
+ pg.locator('#notify').wait_for(state='visible')
+ assert pg.evaluate("""()=>[...document.querySelectorAll('.top-actions button:not([hidden])')].every(b=>b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=document.documentElement.clientWidth+1)"""),pg.evaluate("""()=>[...document.querySelectorAll('.top-actions button:not([hidden])')].map(b=>[b.id,b.getBoundingClientRect().left,b.getBoundingClientRect().right,document.documentElement.clientWidth])""")
+ assert pg.evaluate('()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1')
  pg.locator('#chat-tools').click()
  assert pg.locator('#app-toolbar').is_hidden() and pg.locator('#timeline').bounding_box()['height']>=before-1
  pg.evaluate('()=>notice("Long error ".repeat(120))')
