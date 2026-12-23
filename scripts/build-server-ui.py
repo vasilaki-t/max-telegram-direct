@@ -13,7 +13,7 @@ if out.exists() and any(out.iterdir()):
 out.mkdir(parents=True,exist_ok=True)
 html=(root/"index.html").read_text()
 html=re.sub(r'<meta name="api-origin-config"[^>]+>\n','',html)
-html=html.replace("connect-src 'self' https://*.trycloudflare.com;","connect-src 'self';")
+html=re.sub(r"connect-src 'self'[^;]*;","connect-src 'self';",html)
 # The older Python static handler only allows app.js and app.css.
 # Keep its existing paths; leave install metadata on the public Pages build.
 html=re.sub(r'<link rel="(?:manifest|icon|apple-touch-icon)"[^>]+>\n','',html)

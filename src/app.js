@@ -7,7 +7,7 @@ let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null;
-let messageMatches=[],messageMatch=null,lastRenderedDay="";
+let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0;
 let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
 let viewerKey=null,downloadTask=null,mediaFilter="all",mediaRenderKey="";
@@ -468,17 +468,32 @@ function messageText(text){
   }
   box.append(document.createTextNode(text.slice(offset)));return box;
 }
+function selectedUnreadCount(){return dialogs.find(d=>d.id===peer)?.unread??0;}
+function unreadBoundary(){
+  const count=selectedUnreadCount(),incoming=rows.filter(m=>!m.out);
+  if(!count||!incoming.length)return null;
+  return {id:incoming[Math.max(0,incoming.length-count)].id,count,partial:count>incoming.length};
+}
+function jumpUnread(){
+  const target=el("messages").querySelector(".unread-divider");if(!target)return;
+  const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;
+}
 function renderMessages({anchor=false,forceBottom=false}={}){
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
   const wasBottom=height-pos-rail.clientHeight<65;
   forgetPictureNodes(root);root.replaceChildren();
-  const now=new Date();lastRenderedDay=localDay(now);let previousDay="";
+  const now=new Date(),unread=unreadBoundary();lastRenderedDay=localDay(now);renderedUnreadCount=selectedUnreadCount();let previousDay="";
+  show("jump-unread",!!unread);el("jump-unread").textContent=unread?"К непрочитанным ("+unread.count+")":"К непрочитанным";
   for(const m of rows){
     const date=m.at?new Date(m.at):null,dateKey=localDay(date);
     if(dateKey&&dateKey!==previousDay){
       const separator=node("li",undefined,"day-divider"),stamp=node("time",calendarLabel(date,now));
       stamp.dateTime=dateKey;stamp.title=dayFormat.format(date);separator.append(stamp);root.append(separator);
       previousDay=dateKey;
+    }
+    if(unread&&m.id===unread.id){
+      const label=unread.partial?"Непрочитанных больше, чем загружено":"Непрочитанные сообщения";
+      root.append(node("li",label,"unread-divider"));
     }
     const entry=node("li",undefined,m.out?"mine":"");
     entry.dataset.messageId=String(m.id);
@@ -664,7 +679,7 @@ async function readHistory(kind,seq,id){
     const seen=new Set(rows.map(m=>m.id));unreadWhileBrowsing+=data.messages.filter(m=>m.id>lastId&&!m.out&&!seen.has(m.id)).length;
   }
   mergeRows(data.messages);
-  if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older&&lastRenderedDay===localDay(new Date())){updateJump();return;}
+  if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older&&lastRenderedDay===localDay(new Date())&&renderedUnreadCount===selectedUnreadCount()){updateJump();return;}
   renderMessages({anchor:kind==="older",forceBottom:kind==="open"});
 }
 async function select(id){
@@ -841,6 +856,7 @@ el("dialog-filters").addEventListener("click",e=>{
 });
 el("back").addEventListener("click",back);
 el("jump-latest").addEventListener("click",toLatest);
+el("jump-unread").addEventListener("click",jumpUnread);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
 el("message-query").addEventListener("input",()=>{messageMatch=null;updateMessageSearch(true);});
 el("message-prev").addEventListener("click",()=>stepMessageSearch(-1));

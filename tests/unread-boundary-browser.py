@@ -1,0 +1,34 @@
+"""Use server unread count to guide navigation without marking messages read."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+state={'unread':2};calls=[]
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ calls.append((route.request.method,path))
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Unread','preview':'Old','unread':state['unread']},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':'message '+str(i)+' long text '*20,'out':i%2==0} for i in range(1,30)], 'older':True},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="29"]').wait_for()
+ assert pg.locator('.unread-divider').evaluate('(n)=>n.nextElementSibling.dataset.messageId')=='27'
+ assert pg.locator('#jump-unread').inner_text()=='К непрочитанным (2)'
+ pg.locator('#jump-unread').click()
+ assert pg.locator('.unread-divider').is_in_viewport() if hasattr(pg.locator('.unread-divider'),'is_in_viewport') else pg.evaluate('()=>{const t=document.querySelector(".unread-divider").getBoundingClientRect(),r=document.querySelector("#timeline").getBoundingClientRect();return t.top>=r.top&&t.top<r.bottom;}')
+ state['unread']=100;pg.evaluate('()=>refreshLinked(true)')
+ assert pg.locator('.unread-divider').inner_text()=='Непрочитанных больше, чем загружено'
+ assert pg.locator('.unread-divider').evaluate('(n)=>n.nextElementSibling.dataset.messageId')=='1'
+ state['unread']=0;pg.evaluate('()=>refreshLinked(true)')
+ assert pg.locator('.unread-divider').count()==0 and pg.locator('#jump-unread').is_hidden()
+ assert all(method=='GET' or path=='/api/auth' for method,path in calls),calls
+ assert not errors,errors
+ print(w,'unread boundary handles outgoing messages, partial history, refresh without read mutation');b.close()
