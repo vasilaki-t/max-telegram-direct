@@ -12,6 +12,31 @@ const show=(id,on)=>{el(id).hidden=!on;};
 function notice(text=""){el("banner").textContent=text;show("banner",!!text);}
 function apiUrl(path){return apiOrigin+"/api/"+path;}
 function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit";}
+function launchData(){
+  const bridge=globalThis.WebApp?.initData;
+  if(typeof bridge==="string"&&bridge)return bridge;
+  function fromHash(hash){
+    const values=new URLSearchParams(hash.replace(/^#/,"")).getAll("WebAppData");
+    return values.length===1?values[0]:"";
+  }
+  const current=fromHash(location.hash);
+  if(current)return current;
+  try{
+    const navigation=performance.getEntriesByType("navigation")[0];
+    return navigation?fromHash(new URL(navigation.name).hash):"";
+  }catch{return "";}
+}
+function showMaxLaunch(){
+  const link=el("open-in-max");
+  if(!link?.getAttribute("href"))return false;
+  notice();booted=false;
+  show("workspace",false);show("gate",true);show("link",false);show("retry-load",false);
+  if(el("direct-load"))show("direct-load",false);
+  el("gate-title").textContent="Откройте приложение в MAX";
+  el("gate-copy").textContent="Чтобы войти, запустите мини-приложение из своего бота MAX.";
+  show("open-in-max",true);
+  return true;
+}
 function timeoutSignal(ms){
   if(typeof AbortSignal.timeout==="function")return AbortSignal.timeout(ms);
   const controller=new AbortController();setTimeout(()=>controller.abort(),ms);return controller.signal;
@@ -257,13 +282,12 @@ async function refreshState(){
 }
 async function boot(){
   notice();show("retry-load",false);if(el("direct-load"))show("direct-load",false);el("link").disabled=true;
+  if(el("open-in-max"))show("open-in-max",false);
+  const init=launchData();
+  if(!access&&!init&&showMaxLaunch())return;
   try{
     await configureApi();
     demo=(await api("mode")).demo;
-    const frag=new URLSearchParams(location.hash.slice(1)); 
-    // Decode only the outer WebAppData fragment and transmit the inner string unchanged.
-    const init=typeof globalThis.WebApp?.initData==="string"&&globalThis.WebApp.initData
-      ? globalThis.WebApp.initData : frag.get("WebAppData")||"";
     if(access){await api("web/session");}
     else if(!demo&&!init){
       try{await api("web/session");}catch(e){gate({phase:"idle"});el("gate-copy").textContent="Откройте приложение из подключённого бота MAX.";throw e;}
@@ -286,7 +310,7 @@ el("retry-load").addEventListener("click",()=>void boot());
 el("direct-load")?.addEventListener("click",()=>{
   if(apiOrigin===location.origin)return;
   const launch=new URLSearchParams(location.hash.slice(1));
-  if(!launch.get("WebAppData")&&typeof globalThis.WebApp?.initData==="string")launch.set("WebAppData",globalThis.WebApp.initData);
+  if(!launch.get("WebAppData")){const data=launchData();if(data)launch.set("WebAppData",data);}
   if(!launch.get("WebAppData")){notice("Закройте приложение и откройте его заново из MAX.");return;}
   const target=new URL(apiOrigin);target.hash=launch.toString();location.replace(target.href);
 });
