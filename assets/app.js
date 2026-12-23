@@ -256,7 +256,7 @@ async function refreshState(){
   if(state.phase==="linked"&&before!=="linked"){await listDialogs();await showNotifications();}
 }
 async function boot(){
-  notice();show("retry-load",false);el("link").disabled=true;
+  notice();show("retry-load",false);if(el("direct-load"))show("direct-load",false);el("link").disabled=true;
   try{
     await configureApi();
     demo=(await api("mode")).demo;
@@ -276,11 +276,20 @@ async function boot(){
   }catch(e){
     if(e.status===401)access="";
     booted=false;el("link").disabled=true;el("link").textContent="Вход недоступен";
-    show("retry-load",true);handle(e);
+    show("retry-load",true);
+    if(el("direct-load"))show("direct-load",apiOrigin!==location.origin&&!access);
+    handle(e);
   }
 }
 function historyReplace(){globalThis.history.replaceState(null,"",location.pathname+location.search);}
 el("retry-load").addEventListener("click",()=>void boot());
+el("direct-load")?.addEventListener("click",()=>{
+  if(apiOrigin===location.origin)return;
+  const launch=new URLSearchParams(location.hash.slice(1));
+  if(!launch.get("WebAppData")&&typeof globalThis.WebApp?.initData==="string")launch.set("WebAppData",globalThis.WebApp.initData);
+  if(!launch.get("WebAppData")){notice("Закройте приложение и откройте его заново из MAX.");return;}
+  const target=new URL(apiOrigin);target.hash=launch.toString();location.replace(target.href);
+});
 el("link").addEventListener("click",async()=>{
   if(busy||!booted)return;busy=true;notice();el("link").disabled=true;
   try{gate(await api("telegram/qr","POST"));if(phase==="linked"){await listDialogs();await showNotifications();}}
