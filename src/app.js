@@ -1204,7 +1204,8 @@ function back(restoreFocus=false){
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
   el("copy-status").textContent="";resetSelection();closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();
-  if(restoreFocus&&phase==="linked"){
+  if(focusSearchOnBack){focusSearchOnBack=false;if(phase==="linked")el("search").focus({preventScroll:true});}
+  else if(restoreFocus&&phase==="linked"){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
@@ -1364,6 +1365,21 @@ el("unlink").addEventListener("click",async()=>{
   catch(e){handle(e);}finally{busy=false;}
 });
 function dialogButtons(){return Array.from(el("dialogs").querySelectorAll("[data-peer]"));}
+let focusSearchOnBack=false;
+function handleDesktopKeys(e){
+  if(phase!=="linked"||e.defaultPrevented||e.repeat||e.isComposing||e.keyCode===229||document.querySelector("dialog[open]"))return;
+  const key=e.key.toLowerCase(),primary=e.ctrlKey||e.metaKey;
+  if(primary&&!e.altKey&&!e.shiftKey&&key==="k"){
+    e.preventDefault();
+    if(peer&&matchMedia("(max-width:640px)").matches){focusSearchOnBack=true;navigateBack();}
+    else el("search").focus({preventScroll:true});
+  }else if(primary&&!e.altKey&&e.shiftKey&&key==="f"&&peer){
+    e.preventDefault();if(el("message-search").hidden)openMessageSearch();else el("message-query").focus();
+  }else if(!primary&&e.altKey&&e.shiftKey&&key==="h"){
+    e.preventDefault();hideScreen();
+  }
+}
+document.addEventListener("keydown",handleDesktopKeys);
 function focusDialog(button){if(button){button.focus();button.scrollIntoView({block:"nearest"});}}
 el("dialogs").addEventListener("click",e=>{
   const star=e.target.closest("[data-favorite]");

@@ -12,13 +12,13 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.ca8405a306d6943e.css"><script defer src="./assets/app.a57e0cd66b662f23.js"></script>
+<link rel="stylesheet" href="./assets/app.ca8405a306d6943e.css"><script defer src="./assets/app.8989fa5b18b6f65e.js"></script>
 </head>
 <body>
 <div id="app">
   <header class="top" id="app-toolbar">
     <div class="brand"><span class="logo" aria-hidden="true">✈</span><div><strong id="brand-title">Telegram</strong><small id="subtitle">Приватный клиент</small></div></div>
-    <div class="top-actions"><button id="text-size" type="button" class="quiet" aria-label="Размер текста: обычный" title="Изменить размер текста">Аа</button><button id="theme-toggle" type="button" class="quiet" aria-label="Тема: системная" title="Переключить тему">◐</button><button id="select-messages" type="button" class="quiet" aria-pressed="false" aria-label="Выбрать несколько сообщений" title="Выбрать несколько сообщений для копирования" hidden>☑</button><button id="hide-screen" type="button" class="quiet" title="Скрыть переписку" aria-label="Скрыть экран переписки" hidden>▣</button><button id="notify" class="quiet" aria-pressed="false" hidden>Уведомления</button><button id="unlink" class="quiet" hidden>Отключить</button></div>
+    <div class="top-actions"><button id="text-size" type="button" class="quiet" aria-label="Размер текста: обычный" title="Изменить размер текста">Аа</button><button id="theme-toggle" type="button" class="quiet" aria-label="Тема: системная" title="Переключить тему">◐</button><button id="select-messages" type="button" class="quiet" aria-pressed="false" aria-label="Выбрать несколько сообщений" title="Выбрать несколько сообщений для копирования" hidden>☑</button><button id="hide-screen" type="button" class="quiet" title="Alt + Shift + H — скрыть переписку" aria-keyshortcuts="Alt+Shift+H" aria-label="Скрыть экран переписки" hidden>▣</button><button id="notify" class="quiet" aria-pressed="false" hidden>Уведомления</button><button id="unlink" class="quiet" hidden>Отключить</button></div>
   </header>
   <div id="banner" role="status" hidden><span id="banner-text"></span><button id="banner-close" type="button" class="quiet" aria-label="Закрыть уведомление">×</button></div>
   <section id="gate" aria-label="Вход" class="gate">
@@ -55,7 +55,7 @@
   <div id="sync-bar" hidden><small id="sync-label" role="status">Загрузка чатов…</small><button id="refresh-chats" type="button" class="quiet">Обновить</button></div>
   <main id="workspace" hidden>
     <aside class="left" aria-label="Список чатов">
-      <div class="searchline"><h1>Чаты</h1><input id="search" type="search" aria-keyshortcuts="ArrowDown Enter Escape" placeholder="Найти среди чатов" aria-label="Найти среди чатов"></div>
+      <div class="searchline"><h1>Чаты</h1><input id="search" type="search" aria-keyshortcuts="ArrowDown Enter Escape" placeholder="Найти среди чатов" aria-label="Найти среди чатов" title="Ctrl/⌘ + K — найти чат"></div>
       <div id="dialog-filters" role="group" aria-label="Фильтр чатов">
         <button type="button" class="quiet" data-filter="all" aria-pressed="true">Все</button>
         <button type="button" class="quiet" data-filter="unread" aria-pressed="false">Новые</button>
@@ -65,7 +65,7 @@
       <ul id="dialogs"></ul>
     </aside>
     <article class="right" aria-label="Переписка">
-      <header class="room"><button id="back" class="quiet" aria-label="К списку чатов">← Чаты</button><span id="room-avatar" hidden></span><h2 id="room-name" tabindex="-1">Выберите чат</h2><button id="find-message" class="quiet" type="button" aria-expanded="false" aria-controls="message-search" hidden>Поиск</button><button id="chat-media" type="button" class="quiet" aria-haspopup="dialog" aria-label="Вложения и ссылки" hidden>Файлы</button><button id="chat-tools" class="quiet" type="button" aria-label="Синхронизация и настройки" aria-expanded="false" aria-controls="app-toolbar sync-bar" hidden>⋯</button></header>
+      <header class="room"><button id="back" class="quiet" aria-label="К списку чатов">← Чаты</button><span id="room-avatar" hidden></span><h2 id="room-name" tabindex="-1">Выберите чат</h2><button id="find-message" class="quiet" type="button" aria-expanded="false" aria-controls="message-search" title="Ctrl/⌘ + Shift + F — поиск в чате" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" hidden>Поиск</button><button id="chat-media" type="button" class="quiet" aria-haspopup="dialog" aria-label="Вложения и ссылки" hidden>Файлы</button><button id="chat-tools" class="quiet" type="button" aria-label="Синхронизация и настройки" aria-expanded="false" aria-controls="app-toolbar sync-bar" hidden>⋯</button></header>
       <div id="message-search" hidden><div class="message-search-line"><input id="message-query" type="search" placeholder="Поиск по загруженной истории" aria-label="Поиск сообщений" autocomplete="off"><button id="message-prev" class="quiet" type="button" aria-label="Предыдущее совпадение" disabled>↑</button><button id="message-next" class="quiet" type="button" aria-label="Следующее совпадение" disabled>↓</button><button id="message-close" class="quiet" type="button" aria-label="Закрыть поиск">×</button></div><div class="message-search-footer"><small id="message-search-count" role="status">Поиск только в загруженной истории.</small><button id="search-older" type="button" class="quiet" hidden>Искать раньше</button></div></div>
       <div id="selection-bar" hidden><small id="selection-count" role="status">Выбрано: 0</small><button id="selection-all" type="button" class="quiet" aria-label="Выбрать все загруженные текстовые сообщения">Все</button><button id="selection-export" type="button" class="quiet" aria-label="Скачать выбранные сообщения как текст с датами и авторами" disabled>TXT</button><button id="selection-copy" type="button" class="quiet" disabled>Копировать</button><button id="selection-close" type="button" class="quiet" aria-label="Отменить выбор">×</button></div><button id="jump-unread" type="button" class="quiet" hidden>К непрочитанным</button>
       <div id="copy-status" class="sr-only" role="status"></div>

@@ -35,5 +35,17 @@ with sync_playwright() as p:
  search.press('Escape');assert search.input_value()=='' and pg.locator('[data-peer]').count()==4
  search.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.dataset.peer')=='4'
  pg.locator('[data-peer="4"]').press('Enter');pg.wait_for_function('()=>peer==="4"')
+ pg.locator('#write').fill('private draft')
+ pg.keyboard.press('Control+Shift+F');assert pg.locator('#message-search').is_visible() and pg.evaluate('()=>document.activeElement.id')=='message-query'
+ pg.keyboard.press('Escape');assert pg.locator('#message-search').is_hidden()
+ pg.keyboard.press('Control+k');pg.wait_for_function('()=>document.activeElement.id==="search"')
+ if w<640:
+  assert pg.evaluate('()=>peer===""')
+  search.fill('Delta');search.press('Enter');pg.wait_for_function('()=>peer==="4"')
+ else:assert pg.evaluate('()=>peer==="4"')
+ assert pg.locator('#write').input_value()=='private draft'
+ pg.keyboard.press('Alt+Shift+H');assert pg.locator('#privacy-cover').is_visible()
+ pg.keyboard.press('Control+k');assert pg.locator('#privacy-cover').is_visible() and pg.evaluate('()=>document.activeElement.id')=='show-screen'
+ pg.locator('#show-screen').click();assert pg.locator('#write').input_value()=='private draft'
  assert not errors,errors
  print(w,'keyboard search, arrow navigation, IME safety and focus restoration passed');b.close()
