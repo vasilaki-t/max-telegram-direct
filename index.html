@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark"><title>Telegram в MAX</title>
-<link rel="stylesheet" href="./assets/app.css?v=20261223-6"><script defer src="./assets/app.js?v=20261223-6"></script>
+<link rel="stylesheet" href="./assets/app.css?v=20261223-7"><script defer src="./assets/app.js?v=20261223-7"></script>
 </head>
 <body>
 <div id="app">
@@ -43,7 +43,7 @@
     </aside>
     <article class="right" aria-label="Переписка">
       <header class="room"><button id="back" class="quiet" aria-label="К списку чатов">← Чаты</button><span id="room-avatar" hidden></span><h2 id="room-name">Выберите чат</h2></header>
-      <div id="timeline"><button id="older" class="quiet" hidden>Раньше</button><ul id="messages"></ul><p id="blank">Откройте диалог, чтобы увидеть историю.</p></div>
+      <div id="timeline"><button id="older" class="quiet" hidden>Раньше</button><p id="history-limit" class="fine" role="status" hidden>Загружено 240 сообщений. Более раннюю историю можно открыть в Telegram.</p><ul id="messages"></ul><p id="blank">Откройте диалог, чтобы увидеть историю.</p></div>
       <button id="jump-latest" type="button" class="quiet" hidden>↓ К новым сообщениям</button>
       <form id="composer" hidden>
         <label class="sr-only" for="write">Сообщение</label>

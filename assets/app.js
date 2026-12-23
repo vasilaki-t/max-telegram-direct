@@ -5,6 +5,7 @@ let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", 
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
+let historyTail=Promise.resolve(),historyController=null;
 const drafts=new Map(), pending=new Map();
 const pictureCache=new Map(), pictureJobs=new Map();
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
@@ -60,13 +61,13 @@ async function configureApi(){
   if(access&&accessOrigin!==candidate.origin)invalidateAuth();
   apiOrigin=candidate.origin;
 }
-async function api(path,method="GET",data){
+async function api(path,method="GET",data,signal){
   const epoch=sessionEpoch,origin=apiOrigin;
   const hdr={Accept:"application/json"};
   if(access){if(accessOrigin!==origin)throw staleRequest();hdr.Authorization="Bearer "+access;}
   if(method==="POST")hdr["Content-Type"]="application/json";
   let r;
-  try{r=await fetch(apiUrl(path),{method,headers:hdr,credentials:apiCredentials(),cache:"no-store",signal:timeoutSignal(28000),...(method==="POST"?{body:JSON.stringify(data??{})}:{})});}
+  try{r=await fetch(apiUrl(path),{method,headers:hdr,credentials:apiCredentials(),cache:"no-store",signal:signal??timeoutSignal(28000),...(method==="POST"?{body:JSON.stringify(data??{})}:{})});}
   catch{checkSession(epoch,origin);throw new Error("Не удалось связаться с сервером Telegram. Попробуйте ещё раз.");}
   checkSession(epoch,origin);
   if(!r.ok){
@@ -263,7 +264,8 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     entry.append(node("small",[m.out?"Вы":m.sender_name||"",time].filter(Boolean).join(" · ")));root.append(entry);
   }
   el("blank").textContent=peer?"Нет сообщений":"Откройте диалог, чтобы увидеть историю.";
-  show("blank",!rows.length);show("older",!!peer&&older);
+  show("blank",!rows.length);show("older",!!peer&&older&&rows.length<240);
+  show("history-limit",!!peer&&older&&rows.length>=240);
   rail.scrollTop=anchor?pos+rail.scrollHeight-height:(forceBottom||wasBottom?rail.scrollHeight:pos);
   if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
 }
@@ -272,15 +274,31 @@ function mergeRows(items){
   for(const m of items)map.set(m.id,m);
   rows=Array.from(map.values()).sort((a,b)=>a.id-b.id).slice(-240);
 }
-async function history(kind="latest"){
+function cancelHistory(){
+  historyController?.abort();historyController=null;
+  historyTail=Promise.resolve();
+}
+function history(kind="latest"){
   const seq=chatSeq,id=peer;
-  if(!id)return;
+  if(!id)return Promise.resolve();
+  // Every response for a selected dialogue is applied in request order. A
+  // post-send refresh must wait for, not reuse, a pre-send snapshot.
+  const run=historyTail.catch(()=>{}).then(()=>readHistory(kind,seq,id));
+  historyTail=run;return run;
+}
+async function readHistory(kind,seq,id){
+  if(seq!==chatSeq||id!==peer)return;
   const first=kind==="older"&&rows.length?rows[0].id:0;
   if(kind==="older"&&rows.length>=240){
     notice("Загружено 240 сообщений. Более раннюю историю откройте в Telegram.");
     return;
   }
-  const data=await api(route(id)+"/history"+(first?"?before="+first:""));
+  const controller=new AbortController();historyController=controller;
+  const timer=setTimeout(()=>controller.abort(),28000);
+  let data;
+  try{data=await api(route(id)+"/history"+(first?"?before="+first:""),"GET",undefined,controller.signal);}
+  catch(e){if(seq!==chatSeq||id!==peer)return;throw e;}
+  finally{clearTimeout(timer);if(historyController===controller)historyController=null;}
   if(seq!==chatSeq||id!==peer)return;
   const previous=JSON.stringify(rows),previousOlder=older,wasBottom=nearLatest(),lastId=rows.at(-1)?.id;
   if(kind==="open"||kind==="older"||!rows.length)older=data.older;
@@ -299,14 +317,14 @@ async function select(id){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer)drafts.set(peer,el("write").value);
-  peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
+  cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("composer",true);composerState();el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
   try{await history("open");}catch(e){handle(e);}
 }
 function back(){
   if(peer)drafts.set(peer,el("write").value);
-  peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
+  cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
 }
 function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
