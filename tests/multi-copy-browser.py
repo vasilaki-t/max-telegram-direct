@@ -14,15 +14,21 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'sender_name':'Анна','at':'2026-12-23T10:15:00Z','text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
- pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True,timezone_id="UTC").new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.add_init_script('''(()=>{window.copied=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>copied.push(t)}});})()''')
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-copy="1"]').wait_for()
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
  assert pg.locator('#selection-bar').is_visible() and pg.locator('[data-select-message="3"]').count()==0
+ pg.locator('#selection-all').click();assert pg.locator('#selection-count').inner_text()=='Выбрано: 2' and pg.locator('#selection-all').inner_text()=='Снять'
+ with pg.expect_download() as dl:pg.locator('#selection-export').click()
+ assert dl.value.suggested_filename=='telegram-selected.txt'
+ data=dl.value.path().read_text();assert 'Анна\nТекст <script>' in data and '10:15' in data and 'Вы\nSecond text' in data
+ assert 'File' not in data and pg.evaluate('()=>copied.length===0')
+ pg.locator('#selection-all').click();assert pg.locator('#selection-count').inner_text()=='Выбрано: 0'
  pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
  assert pg.locator('#selection-count').inner_text()=='Выбрано: 2' and pg.evaluate('()=>copied.length===0')
  pg.evaluate('()=>renderMessages({anchor:true})')

@@ -808,7 +808,8 @@ function sameMessageGroup(previous,m,date,unread){
 function paintSelection(){
   const loaded=new Set(rows.filter(m=>m.text).map(m=>String(m.id)));
   for(const id of selectedMessages)if(!loaded.has(id))selectedMessages.delete(id);
-  show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;
+  show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;el("selection-export").disabled=el("selection-copy").disabled;el("selection-all").disabled=!selectionMode||!loaded.size||selectionBusy;
+  const all=loaded.size>0&&loaded.size===selectedMessages.size;el("selection-all").textContent=all?"Снять":"Все";el("selection-all").setAttribute("aria-label",all?"Снять все отметки":"Выбрать все загруженные текстовые сообщения");
   el("select-messages").setAttribute("aria-pressed",String(selectionMode));
   for(const b of el("messages").querySelectorAll("[data-select-message]")){
     const selected=selectedMessages.has(b.dataset.selectMessage);b.setAttribute("aria-pressed",String(selected));b.textContent=selected?"☑":"☐";b.closest("[data-message-id]")?.classList.toggle("message-selected",selected);
@@ -819,6 +820,22 @@ function setSelection(active){
   if(!peer||phase!=="linked")return;
   if(active){selectionEpoch++;selectionMode=true;selectedMessages.clear();setChatTools(false);}else resetSelection();
   renderMessages({anchor:true});paintSelection();
+}
+function toggleAllSelected(){
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked")return;
+  const ids=rows.filter(m=>m.text).map(m=>String(m.id)),all=ids.length>0&&ids.every(id=>selectedMessages.has(id));
+  selectedMessages.clear();if(!all)ids.forEach(id=>selectedMessages.add(id));paintSelection();
+}
+function exportSelection(){
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked")return;
+  const selected=rows.filter(m=>selectedMessages.has(String(m.id))&&m.text);if(!selected.length)return;
+  const value=selected.map(m=>{
+    const date=m.at?new Date(m.at):null,when=localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"Дата не указана";
+    const name=m.out?"Вы":m.sender_name||"Отправитель не указан";
+    return "["+when+"] "+name+"\n"+m.text;
+  }).join("\n\n");
+  const url=URL.createObjectURL(new Blob([value],{type:"text/plain;charset=utf-8"})),a=node("a");a.href=url;a.download="telegram-selected.txt";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  notice("Выбранные сообщения переданы браузеру как TXT.");
 }
 async function copySelection(){
   if(!selectionMode||selectionBusy||!peer||phase!=="linked")return;
@@ -1483,6 +1500,8 @@ el("text-next").addEventListener("click",()=>stepTextHit(1));
 el("text-copy").addEventListener("click",()=>void copyTextFile());
 el("select-messages").addEventListener("click",()=>setSelection(!selectionMode));
 el("selection-close").addEventListener("click",()=>setSelection(false));
+el("selection-all").addEventListener("click",toggleAllSelected);
+el("selection-export").addEventListener("click",exportSelection);
 el("selection-copy").addEventListener("click",()=>void copySelection());
 el("hide-screen").addEventListener("click",hideScreen);
 el("show-screen").addEventListener("click",showScreen);

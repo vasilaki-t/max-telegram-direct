@@ -123,3 +123,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 .privacy-option{display:flex;align-items:flex-start;gap:8px;text-align:left;font-size:.9rem;margin:14px 0 8px}.privacy-option input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}.privacy-card small{display:block;text-align:left;font-size:.75rem}
 
 #selection-bar{display:flex;align-items:center;gap:6px;justify-content:flex-end;padding:4px 8px;border-bottom:1px solid var(--line);background:var(--paper)}#selection-bar small{margin-right:auto;font-weight:600}#selection-bar button{min-height:34px;font-size:.82rem;padding:3px 8px}#messages li.message-selected{outline:2px solid var(--accent);outline-offset:1px}#messages button.message-select{min-height:32px;min-width:32px;margin:0;padding:3px 5px;font-size:1rem}#select-messages{min-width:32px;padding-inline:4px}
+
+#selection-bar{flex-wrap:wrap}#selection-bar small{min-width:65px}#selection-bar button{flex:none} @media(max-width:360px){#selection-bar{gap:3px;padding-inline:4px}#selection-bar button{padding-inline:5px;font-size:.78rem}}
