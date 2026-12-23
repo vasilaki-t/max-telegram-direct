@@ -54,3 +54,5 @@
 .composer-meta{grid-column:1/-1;display:flex;justify-content:space-between;gap:6px;font-size:.75rem;line-height:1.1}.composer-meta small{white-space:nowrap}#composer-count{margin-left:auto;font-variant-numeric:tabular-nums}#composer-count.near-limit{color:var(--text);font-weight:700}@media(max-width:640px){#composer-shortcut{display:none}}
 
 #download-progress{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 12px;border-top:1px solid var(--line)}#download-label{font-size:.8rem;overflow-wrap:anywhere}#download-cancel{min-height:36px;font-size:.82rem;flex:none}
+
+.message-meta{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-top:2px}.message-meta small{min-width:0;overflow-wrap:anywhere}#messages button.message-copy{min-height:28px;min-width:30px;padding:2px 5px;margin:0;border-color:transparent;background:transparent;color:var(--dim);text-align:center;line-height:1.1;font-size:.8rem}#messages button.message-copy:hover,#messages button.message-copy:focus-visible{background:var(--paper);color:var(--text)}.clipboard-helper{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none}
