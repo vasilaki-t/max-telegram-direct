@@ -505,8 +505,14 @@ function paintDownloadButtons(){
 function downloadNotice(text,active=false){
   el("download-label").textContent=text;show("download-progress",!!text);show("download-cancel",active);
 }
+function clearDownloadTimers(task){if(!task)return;clearTimeout(task.idleTimer);clearTimeout(task.totalTimer);task.idleTimer=null;task.totalTimer=null;}
+function armDownloadIdle(task){
+  if(downloadTask!==task)return;
+  clearTimeout(task.idleTimer);task.idleTimer=setTimeout(()=>{if(downloadTask===task)cancelDownload("Загрузка остановилась: нет данных 45 секунд. Повторите попытку.");},45000);
+}
+function fileSizeLabel(bytes){return bytes>=1024*1024?(bytes/(1024*1024)).toFixed(1).replace(".",",")+" МБ":Math.max(1,Math.round(bytes/1024))+" КБ";}
 function cancelDownload(message=""){
-  const task=downloadTask;downloadTask=null;task?.controller.abort();
+  const task=downloadTask;downloadTask=null;clearDownloadTimers(task);task?.controller.abort();
   downloadNotice(message);paintDownloadButtons();
 }
 function checkDownload(task){
@@ -646,11 +652,11 @@ async function boundedFile(response,task){
     while(true){
       const {value,done}=await reader.read();checkDownload(task);
       if(done)break;
-      size+=value.byteLength;
+      size+=value.byteLength;if(value.byteLength)armDownloadIdle(task);
       if(size>limit)throw new Error(tooLarge);
       chunks.push(value);
       if(Date.now()-last>250){
-        const progress=declared>0?Math.min(100,Math.round(size/declared*100))+"%":Math.max(1,Math.round(size/1024))+" КБ";
+        const progress=declared>0?Math.min(100,Math.round(size/declared*100))+"% · "+fileSizeLabel(size)+" / "+fileSizeLabel(declared):fileSizeLabel(size);
         downloadNotice("Загрузка: "+progress,true);last=Date.now();
       }
     }
@@ -1573,7 +1579,7 @@ el("messages").addEventListener("click",async(e)=>{
   const b=e.target.closest("[data-file],[data-audio],[data-video],[data-media-preview],[data-text-preview]");if(!b||!peer||b.disabled||downloadTask||phase!=="linked")return;
   const task={epoch:sessionEpoch,origin:apiOrigin,id:peer,seq:chatSeq,mid:b.dataset.file||b.dataset.audio||b.dataset.video||b.dataset.mediaPreview||b.dataset.textPreview,audio:!!b.dataset.audio,video:!!b.dataset.video,generic:!!b.dataset.mediaPreview,text:!!b.dataset.textPreview,controller:new AbortController()};
   downloadTask=task;paintDownloadButtons();downloadNotice("Загрузка вложения…",true);
-  const timer=setTimeout(()=>{if(downloadTask===task)cancelDownload("Время загрузки истекло. Повторите попытку.");},45000);
+  armDownloadIdle(task);task.totalTimer=setTimeout(()=>{if(downloadTask===task)cancelDownload("Превышено общее время загрузки (3 минуты). Повторите попытку.");},180000);
   try{
     const headers=access&&accessOrigin===apiOrigin?{Authorization:"Bearer "+access}:{};
     const r=await fetch(apiUrl(route(task.id)+"/file/"+encodeURIComponent(task.mid)),{headers,credentials:apiCredentials(),cache:"no-store",signal:task.controller.signal});
@@ -1598,7 +1604,7 @@ el("messages").addEventListener("click",async(e)=>{
       if(err.status===401)handle(err);
     }
   }finally{
-    clearTimeout(timer);if(downloadTask===task){downloadTask=null;paintDownloadButtons();show("download-cancel",false);}
+    clearDownloadTimers(task);if(downloadTask===task){downloadTask=null;paintDownloadButtons();show("download-cancel",false);}
   }
 });
 el("download-cancel").addEventListener("click",()=>cancelDownload("Загрузка отменена."));
