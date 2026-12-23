@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
   pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic direct hello').wait_for()
   assert pg.locator('[data-filter="unread"]').count()==1
   pg.locator('#write').fill('draft');assert pg.locator('#composer-count').inner_text()=='5 / 4096'
-  pg.on('dialog',lambda d:d.accept());pg.locator('#unlink').click()
+  pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click()
   pg.locator('#browser-auth-panel').wait_for(state='visible')
   assert pg.locator('#workspace').is_hidden() and pg.locator('#write').input_value()==''
   assert '/api/auth' not in calls and not errors,errors

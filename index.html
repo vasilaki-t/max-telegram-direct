@@ -12,15 +12,15 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.f57fc331b66e8375.css"><script defer src="./assets/app.b26f4355bfd9b5d7.js"></script>
+<link rel="stylesheet" href="./assets/app.f5a567753b9dd493.css"><script defer src="./assets/app.5d37995efc89d55e.js"></script>
 </head>
 <body>
 <div id="app">
-  <header class="top">
+  <header class="top" id="app-toolbar">
     <div class="brand"><span class="logo" aria-hidden="true">✈</span><div><strong>Telegram в MAX</strong><small id="subtitle">Приватный клиент</small></div></div>
     <div class="top-actions"><button id="notify" class="quiet" aria-pressed="false" hidden>Уведомления</button><button id="unlink" class="quiet" hidden>Отключить</button></div>
   </header>
-  <p id="banner" role="status" hidden></p>
+  <div id="banner" role="status" hidden><span id="banner-text"></span><button id="banner-close" type="button" class="quiet" aria-label="Закрыть уведомление">×</button></div>
   <section id="gate" aria-label="Вход" class="gate">
     <h1 id="gate-title">Подключите Telegram</h1>
     <p id="gate-copy">Войдите по QR-коду. Сообщения остаются в вашем Telegram; в MAX-чаты они не пересылаются.</p>
@@ -64,7 +64,7 @@
       <ul id="dialogs"></ul>
     </aside>
     <article class="right" aria-label="Переписка">
-      <header class="room"><button id="back" class="quiet" aria-label="К списку чатов">← Чаты</button><span id="room-avatar" hidden></span><h2 id="room-name" tabindex="-1">Выберите чат</h2><button id="find-message" class="quiet" type="button" aria-expanded="false" aria-controls="message-search" hidden>Поиск</button><button id="chat-media" type="button" class="quiet" aria-haspopup="dialog" aria-label="Вложения и ссылки" hidden>Файлы</button></header>
+      <header class="room"><button id="back" class="quiet" aria-label="К списку чатов">← Чаты</button><span id="room-avatar" hidden></span><h2 id="room-name" tabindex="-1">Выберите чат</h2><button id="find-message" class="quiet" type="button" aria-expanded="false" aria-controls="message-search" hidden>Поиск</button><button id="chat-media" type="button" class="quiet" aria-haspopup="dialog" aria-label="Вложения и ссылки" hidden>Файлы</button><button id="chat-tools" class="quiet" type="button" aria-label="Синхронизация и настройки" aria-expanded="false" aria-controls="app-toolbar sync-bar" hidden>⋯</button></header>
       <div id="message-search" hidden><div class="message-search-line"><input id="message-query" type="search" placeholder="Поиск по загруженной истории" aria-label="Поиск сообщений" autocomplete="off"><button id="message-prev" class="quiet" type="button" aria-label="Предыдущее совпадение" disabled>↑</button><button id="message-next" class="quiet" type="button" aria-label="Следующее совпадение" disabled>↓</button><button id="message-close" class="quiet" type="button" aria-label="Закрыть поиск">×</button></div><small id="message-search-count" role="status">Поиск только в загруженной истории.</small></div>
       <button id="jump-unread" type="button" class="quiet" hidden>К непрочитанным</button>
       <div id="copy-status" class="sr-only" role="status"></div>

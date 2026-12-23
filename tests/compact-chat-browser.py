@@ -1,0 +1,37 @@
+"""Chat opens with compact top controls; settings remain reachable."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Long chat name for mobile viewport without overflow','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':'message '+str(i)+' text '*8,'out':False} for i in range(1,50)], 'older':False},'/api/telegram/notifications':{'available':True,'enabled':False}}
+ return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="49"]').wait_for()
+ assert pg.locator('#app-toolbar').is_hidden() and pg.locator('#sync-bar').is_hidden()
+ before=pg.locator('#timeline').bounding_box()['height']
+ assert before>=h*.60,(w,h,before)
+ pg.locator('#chat-tools').click()
+ assert pg.locator('#app-toolbar').is_visible() and pg.locator('#sync-bar').is_visible()
+ assert pg.locator('#unlink').is_visible() and pg.locator('#refresh-chats').is_visible()
+ assert pg.locator('#chat-tools').get_attribute('aria-expanded')=='true'
+ pg.locator('#chat-tools').click()
+ assert pg.locator('#app-toolbar').is_hidden() and pg.locator('#timeline').bounding_box()['height']>=before-1
+ pg.evaluate('()=>notice("Long error ".repeat(120))')
+ assert pg.locator('#banner').bounding_box()['height']<=60
+ pg.locator('#banner-close').click();assert pg.locator('#banner').is_hidden()
+ pg.evaluate('()=>{Object.defineProperty(navigator,"onLine",{configurable:true,value:false});paintSync();}')
+ assert pg.locator('#sync-bar').is_visible() and 'Нет сети' in pg.locator('#sync-label').inner_text()
+ if w<640:pg.locator('#back').click();assert pg.locator('#app-toolbar').is_visible()
+ assert not errors,errors
+ print(w,h,'timeline',round(before),'px; toolbar collapses, settings and warning accessible');b.close()

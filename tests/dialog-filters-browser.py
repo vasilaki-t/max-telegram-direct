@@ -37,7 +37,7 @@ with sync_playwright() as p:
  pg.evaluate('()=>listDialogs()')
  assert pg.get_by_text('Нет непрочитанных чатов').is_visible()
  pg.locator('[data-filter="all"]').click();pg.locator('[data-peer="2"]').click();pg.locator('#write').fill('discard on logout')
- pg.on('dialog',lambda d:d.accept());pg.locator('#unlink').click();pg.locator('#gate').wait_for(state='visible')
+ pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click();pg.locator('#gate').wait_for(state='visible')
  assert pg.evaluate('()=>drafts.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()==''
  assert not errors,errors
  print(w,'unread/draft filters, search intersection, draft restore and logout cleanup pass');b.close()

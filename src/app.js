@@ -26,7 +26,7 @@ function calendarLabel(d,now){
   return localDay(d)===localDay(yesterday)?"Вчера":dayFormat.format(d);
 }
 const show=(id,on)=>{el(id).hidden=!on;};
-function notice(text=""){el("banner").textContent=text;show("banner",!!text);}
+function notice(text=""){el("banner-text").textContent=text;show("banner",!!text);}
 function apiUrl(path){return apiOrigin+"/api/"+path;}
 function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit";}
 function staleRequest(){const e=new Error("Запрос относится к закрытому сеансу.");e.stale=true;return e;}
@@ -682,20 +682,28 @@ async function readHistory(kind,seq,id){
   if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older&&lastRenderedDay===localDay(new Date())&&renderedUnreadCount===selectedUnreadCount()){updateJump();return;}
   renderMessages({anchor:kind==="older",forceBottom:kind==="open"});
 }
+function setChatTools(open){
+  el("app").classList.toggle("tools-open",!!open);
+  el("chat-tools").setAttribute("aria-expanded",String(!!open));
+}
+function compactChat(open){
+  el("app").classList.toggle("compact-chat",!!open);setChatTools(false);
+  show("chat-tools",open);
+}
 async function select(id,keyboard=false){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer)rememberDraft(peer,el("write").value);
   el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
-  show("find-message",true);show("chat-media",true);show("composer",true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
+  show("find-message",true);show("chat-media",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
   try{await history("open");}catch(e){handle(e);}
 }
 function back(restoreFocus=false){
   const previous=peer;
   if(peer)rememberDraft(peer,el("write").value);
-  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
+  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(restoreFocus&&phase==="linked"){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
@@ -721,6 +729,7 @@ function paintSync(){
   else if(syncProblem)label=lastSync?"Не удалось обновить · показаны предыдущие данные":"Не удалось загрузить чаты";
   if(el("sync-label").textContent!==label)el("sync-label").textContent=label;
   el("sync-label").classList.toggle("sync-error",offline||syncProblem||wait);
+  el("sync-bar").classList.toggle("sync-alert",offline||syncProblem||wait);
   el("refresh-chats").disabled=offline||wait||bg;
   el("refresh-chats").setAttribute("aria-busy",String(bg));
 }
@@ -883,6 +892,8 @@ el("dialog-filters").addEventListener("click",e=>{
   dialogFilter=b.dataset.filter;renderDialogs();
 });
 el("back").addEventListener("click",()=>back(true));
+el("chat-tools").addEventListener("click",()=>setChatTools(!el("app").classList.contains("tools-open")));
+el("banner-close").addEventListener("click",()=>notice());
 el("jump-latest").addEventListener("click",toLatest);
 el("jump-unread").addEventListener("click",jumpUnread);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));

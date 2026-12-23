@@ -32,7 +32,7 @@ with sync_playwright() as p:
  pg.locator('[data-peer="1"]').wait_for()
  pg.wait_for_function('()=>document.querySelector("#sync-label").textContent.startsWith("Обновлено")')
  pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic message').wait_for()
- state['fail_history']=True;pg.locator('#refresh-chats').click()
+ state['fail_history']=True;pg.locator('#chat-tools').click();pg.locator('#refresh-chats').click()
  pg.wait_for_function('()=>document.querySelector("#sync-label").textContent.includes("Не удалось обновить")')
  assert pg.get_by_text('Synthetic message').is_visible()
  state['fail_history']=False;pg.locator('#refresh-chats').click()
