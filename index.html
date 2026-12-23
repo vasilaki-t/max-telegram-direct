@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.1bf7809299b1fb7e.css"><script defer src="./assets/app.ee92526a44d0649f.js"></script>
+<link rel="stylesheet" href="./assets/app.1bf7809299b1fb7e.css"><script defer src="./assets/app.79b0a8e0c8fb2ec2.js"></script>
 </head>
 <body>
 <div id="app">
@@ -32,6 +32,12 @@
     <a id="open-web-max" class="quiet max-launch" href="https://web.max.ru/" hidden>Войти через MAX в браузере</a>
     <a id="open-in-max" class="quiet max-launch" href="https://max.ru/id665813437489_bot?startapp" hidden>Открыть в приложении MAX</a>
     <p id="browser-entry-help" class="fine" hidden>MAX — альтернативный способ запуска.</p>
+    <form id="browser-auth-panel" hidden>
+      <label for="browser-key">Ключ доступа к приватному клиенту</label>
+      <input id="browser-key" type="password" maxlength="128" autocomplete="off" required>
+      <p>Ключ задаётся владельцем сервера. Это не пароль Telegram.</p>
+      <button type="submit" class="primary">Войти в браузере</button>
+    </form>
     <div id="qr-panel" hidden>
       <img id="qr" alt="QR-код для входа в Telegram" width="224" height="224">
       <p>На другом экране откройте Telegram → Настройки → Устройства → Подключить устройство и отсканируйте код.</p>

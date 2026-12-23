@@ -2,7 +2,7 @@
 const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
-let standaloneEnabled=false;
+let standaloneEnabled=false,browserMode=false,browserSession=false;
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
@@ -96,6 +96,14 @@ function launchData(){
     return navigation?fromHash(new URL(navigation.name).hash):"";
   }catch{return "";}
 }
+function showBrowserEntry(){
+  booted=false;show("workspace",false);show("sync-bar",false);show("gate",true);
+  show("link",false);show("retry-load",false);show("direct-load",false);
+  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);
+  show("open-browser-client",false);show("standalone-status",false);
+  show("browser-auth-panel",true);el("gate-title").textContent="Вход в Telegram";
+  el("gate-copy").textContent="Приватный клиент в браузере. MAX не требуется.";
+}
 function showMaxLaunch(){
   const link=el("open-in-max");
   if(!link?.getAttribute("href"))return false;
@@ -155,8 +163,8 @@ function handle(e){
   if(e.status===401 && booted){
     invalidateAuth();el("link").disabled=true;
     if(launchData()){show("retry-load",true);el("link").textContent="Сеанс истёк";}
-    else showMaxLaunch();
-    notice("Сеанс истёк. Откройте приложение заново из MAX или повторите вход.");return;
+    else if(browserMode&&standaloneEnabled&&apiOrigin===location.origin)showBrowserEntry();else showMaxLaunch();
+    notice("Сеанс истёк. Повторите вход.");return;
   }
   if(e.status===429 && e.retry)blockedUntil=Date.now()+e.retry*1000;
   notice(e.message);
@@ -634,16 +642,18 @@ async function boot(){
   if(booting)return;booting=true;
   try{
   notice();show("retry-load",false);if(el("direct-load"))show("direct-load",false);el("link").disabled=true;
-  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);show("open-browser-client",false);show("standalone-status",false);
+  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);show("open-browser-client",false);show("standalone-status",false);show("browser-auth-panel",false);
   const init=launchData();
   try{
     await configureApi();
     const mode=await api("mode");if(typeof mode.demo!=="boolean")throw malformedData();demo=mode.demo;standaloneEnabled=mode.browser_login===true;
-    if(access){await api("web/session");}
+    browserMode=!access&&!demo&&!init&&standaloneEnabled&&apiOrigin===location.origin;
+    if(access){browserSession=false;await api("web/session");}
     else if(!demo&&!init){
       if(apiOrigin!==location.origin){showMaxLaunch();return;}
-      try{await api("web/session");}catch(e){if(e.status===401){showMaxLaunch();return;}throw e;}
+      try{const v=await api("web/session");browserSession=v.browser===true;}catch(e){if(e.status===401){if(browserMode)showBrowserEntry();else showMaxLaunch();return;}throw e;}
     }else{
+      browserSession=false;
       const auth=await api("auth","POST",{init_data:demo?"":init});
       if(typeof auth.access!=="string"||!auth.access)throw new Error("Сервер не выдал сеанс.");
       access=auth.access;accessOrigin=apiOrigin;
@@ -662,6 +672,15 @@ async function boot(){
   }finally{booting=false;}
 }
 function historyReplace(){globalThis.history.replaceState(null,"",location.pathname+location.search);}
+el("browser-auth-panel").addEventListener("submit",async e=>{
+  e.preventDefault();if(busy||!browserMode||!standaloneEnabled||apiOrigin!==location.origin)return;
+  const input=el("browser-key"),key=input.value;input.value="";
+  if(key.length<32){notice("Проверьте ключ доступа.");return;}
+  const submit=el("browser-auth-panel").querySelector("button[type=submit]");
+  busy=true;notice();submit.disabled=true;
+  try{await api("browser/auth","POST",{key});await boot();}
+  catch(err){handle(err);}finally{busy=false;submit.disabled=false;}
+});
 el("retry-load").addEventListener("click",()=>void boot());
 el("direct-load")?.addEventListener("click",()=>{
   if(apiOrigin===location.origin)return;
@@ -701,7 +720,7 @@ el("notify").addEventListener("click",async()=>{
 el("unlink").addEventListener("click",async()=>{
   if(busy||!confirm("Отозвать Telegram-сеанс этого мини-аппа? Остальные устройства сохранятся."))return;
   busy=true;
-  try{await api("telegram/logout","POST");invalidateAuth();el("link").disabled=true;notice("Сеанс отключён. Для входа снова откройте мини‑апп из MAX.");}
+  try{await api("telegram/logout","POST");invalidateAuth();el("link").disabled=true;if(browserSession){showBrowserEntry();notice("Сеанс отключён.");}else notice("Сеанс отключён. Для входа снова откройте мини‑апп из MAX.");}
   catch(e){handle(e);}finally{busy=false;}
 });
 el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer);});
