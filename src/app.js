@@ -30,6 +30,46 @@ function apiUrl(path){return apiOrigin+"/api/"+path;}
 function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit";}
 function staleRequest(){const e=new Error("Запрос относится к закрытому сеансу.");e.stale=true;return e;}
 function checkSession(epoch,origin){if(epoch!==sessionEpoch||origin!==apiOrigin)throw staleRequest();}
+function malformedData(){return new Error("Сервер вернул неожиданные данные. Попробуйте обновить позже.");}
+function record(value){return value!==null&&typeof value==="object"&&!Array.isArray(value);}
+function optionalText(value){if(value==null)return "";if(typeof value!=="string")throw malformedData();return value;}
+function optionalIdentifier(value,cacheOnly=false){
+  if(value==null||value==="")return null;
+  if(typeof value==="string"||Number.isSafeInteger(value)||(cacheOnly&&typeof value==="number"&&Number.isFinite(value)))return String(value);
+  throw malformedData();
+}
+function checkedDialogs(data){
+  if(!Array.isArray(data.dialogs)||data.dialogs.length>2000)throw malformedData();
+  const ids=new Set();
+  return data.dialogs.map(d=>{
+    if(!record(d))throw malformedData();
+    const id=optionalIdentifier(d.id);
+    if(!id||! /^-?[0-9]{1,20}$/.test(id)||ids.has(id))throw malformedData();
+    ids.add(id);
+    if(d.unread!=null&&(!Number.isSafeInteger(d.unread)||d.unread<0))throw malformedData();
+    return {...d,id,title:optionalText(d.title)||"Чат Telegram",preview:optionalText(d.preview),unread:d.unread??0,avatar_id:optionalIdentifier(d.avatar_id,true)};
+  });
+}
+function checkedHistory(data){
+  if(!Array.isArray(data.messages)||data.messages.length>2000||typeof data.older!=="boolean")throw malformedData();
+  const ids=new Set();
+  const messages=data.messages.map(m=>{
+    if(!record(m))throw malformedData();
+    const id=typeof m.id==="string"&&/^[0-9]+$/.test(m.id)?Number(m.id):m.id;
+    if(!Number.isSafeInteger(id)||id<=0||ids.has(id))throw malformedData();
+    ids.add(id);
+    if(m.out!=null&&typeof m.out!=="boolean")throw malformedData();
+    let media=null;
+    if(m.media!=null){
+      if(!record(m.media))throw malformedData();
+      if(m.media.download!=null&&typeof m.media.download!=="boolean")throw malformedData();
+      media={...m.media,label:optionalText(m.media.label),download:m.media.download===true,image_id:optionalIdentifier(m.media.image_id,true)};
+    }
+    return {...m,id,text:optionalText(m.text),out:m.out===true,at:optionalText(m.at),sender_name:optionalText(m.sender_name),media};
+  });
+  messages.sort((a,b)=>a.id-b.id);
+  return {messages,older:data.older};
+}
 function invalidateAuth(){
   sessionEpoch++;access="";accessOrigin="";booted=false;busy=false;bg=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
   lastSync=0;syncProblem=false;syncManual=false;
@@ -99,7 +139,9 @@ async function api(path,method="GET",data,signal){
     const e=new Error(typeof msg==="string"?msg:"Проверьте данные запроса.");
     e.status=r.status;e.retry=r.status===429?Math.max(1,Number(retry)||15):0;throw e;
   }
-  const result=await r.json();checkSession(epoch,origin);return result;
+  let result;
+  try{result=await r.json();}catch{checkSession(epoch,origin);throw malformedData();}
+  checkSession(epoch,origin);if(!record(result))throw malformedData();return result;
 }
 function handle(e){
   if(e.stale)return;
@@ -113,6 +155,7 @@ function handle(e){
   notice(e.message);
 }
 function gate(data){
+  if(!record(data)||!["idle","linked","qr","password","other","expired","failed"].includes(data.phase))throw malformedData();
   phase=data.phase;
   const linked=phase==="linked", qr=phase==="qr", password=phase==="password";
   show("workspace",linked);show("gate",!linked);show("unlink",linked&&!demo);paintSync();
@@ -310,7 +353,7 @@ function renderDialogs(){
   if(focus)Array.from(root.querySelectorAll("[data-peer]")).find(b=>b.dataset.peer===focus)?.focus({preventScroll:true});
 }
 async function listDialogs(){
-  dialogs=(await api("dialogs")).dialogs;lastList=Date.now();renderDialogs();
+  const next=checkedDialogs(await api("dialogs"));dialogs=next;lastList=Date.now();renderDialogs();
   if(peer)roomAvatar(dialogs.find(d=>d.id===peer));
 }
 function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
@@ -415,7 +458,7 @@ async function readHistory(kind,seq,id){
   const controller=new AbortController();historyController=controller;
   const timer=setTimeout(()=>controller.abort(),28000);
   let data;
-  try{data=await api(route(id)+"/history"+(first?"?before="+first:""),"GET",undefined,controller.signal);}
+  try{data=checkedHistory(await api(route(id)+"/history"+(first?"?before="+first:""),"GET",undefined,controller.signal));}
   catch(e){if(seq!==chatSeq||id!==peer)return;throw e;}
   finally{clearTimeout(timer);if(historyController===controller)historyController=null;}
   if(seq!==chatSeq||id!==peer)return;
@@ -506,7 +549,7 @@ async function boot(){
   const init=launchData();
   try{
     await configureApi();
-    const mode=await api("mode");demo=mode.demo;standaloneEnabled=mode.browser_login===true;
+    const mode=await api("mode");if(typeof mode.demo!=="boolean")throw malformedData();demo=mode.demo;standaloneEnabled=mode.browser_login===true;
     if(access){await api("web/session");}
     else if(!demo&&!init){
       if(apiOrigin!==location.origin){showMaxLaunch();return;}
