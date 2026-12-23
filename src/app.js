@@ -338,8 +338,20 @@ async function boundedPreview(response,epoch){
     return signature[0]===255&&signature[1]===216&&signature[2]===255?blob:null;
   }catch{return null;}finally{reader.releaseLock();}
 }
+function schedulePictureRetry(){
+  clearTimeout(pictureRetry);
+  const delay=Math.max(100,pictureBlockedUntil-Date.now()+100);
+  pictureRetry=setTimeout(()=>void processPictures(),Math.min(delay,2147483647));
+}
+function pictureRetryDelay(value){
+  const seconds=value&&/^\d+$/.test(value)?Number(value):NaN;
+  const date=Number.isFinite(seconds)?NaN:Date.parse(value||"");
+  const delay=Number.isFinite(seconds)?seconds*1000:Number.isFinite(date)?date-Date.now():60000;
+  return Math.max(5000,delay);
+}
 async function processPictures(){
-  if(pictureWorker||Date.now()<pictureBlockedUntil)return;
+  if(pictureWorker||navigator.onLine===false)return;
+  if(Date.now()<pictureBlockedUntil){schedulePictureRetry();return;}
   pictureWorker=true;
   try{
     while(pictureJobs.size){
@@ -349,15 +361,24 @@ async function processPictures(){
       }
       const epoch=pictureEpoch,controller=new AbortController();pictureController=controller;
       const timer=setTimeout(()=>controller.abort(),25000);
+      let keepJob=false;
+      const recover=()=>{
+        if(epoch!==pictureEpoch)return false;
+        if(navigator.onLine===false){keepJob=true;return true;}
+        job.attempts=(job.attempts||0)+1;
+        if(job.attempts>2)return false;
+        keepJob=true;pictureBlockedUntil=Date.now()+1000*2**(job.attempts-1);schedulePictureRetry();return true;
+      };
       try{
         const headers=access&&accessOrigin===apiOrigin?{Authorization:"Bearer "+access}:{};
         const r=await fetch(apiUrl(job.path),{headers,credentials:apiCredentials(),cache:"no-store",signal:controller.signal});
         if(epoch!==pictureEpoch)continue;
         if(r.status===429){
-          pictureBlockedUntil=Date.now()+Math.max(5,Number(r.headers.get("Retry-After"))||60)*1000;
-          clearTimeout(pictureRetry);pictureRetry=setTimeout(()=>void processPictures(),pictureBlockedUntil-Date.now()+100);
+          keepJob=true;pictureBlockedUntil=Date.now()+pictureRetryDelay(r.headers.get("Retry-After"));
+          void r.body?.cancel().catch(()=>{});schedulePictureRetry();
           break;
         }
+        if(r.status>=500&&recover()){void r.body?.cancel().catch(()=>{});break;}
         if(r.status===404||r.status===422)savePicture(key,null);
         else if(r.ok&&r.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()==="image/jpeg"){
           const blob=await boundedPreview(r,epoch);
@@ -366,9 +387,9 @@ async function processPictures(){
           const url=URL.createObjectURL(blob);savePicture(key,url,blob.size);
           for(const target of job.targets)showPicture(target,url);
         }
-      }catch{}finally{
+      }catch{if(recover())break;}finally{
         clearTimeout(timer);pictureController=null;
-        if(pictureJobs.get(key)===job)pictureJobs.delete(key);
+        if(!keepJob&&pictureJobs.get(key)===job)pictureJobs.delete(key);
       }
     }
   }finally{pictureWorker=false;}
@@ -1166,7 +1187,7 @@ el("messages").addEventListener("click",async(e)=>{
 el("download-cancel").addEventListener("click",()=>cancelDownload("Загрузка отменена."));
 el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
 window.addEventListener("offline",paintSync);
-window.addEventListener("online",()=>{paintSync();if(phase==="linked")void refreshLinked(true);});
+window.addEventListener("online",()=>{paintSync();if(phase==="linked"){void refreshLinked(true);void processPictures();}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&phase==="linked")void refreshLinked(true);});
 setInterval(async()=>{
   if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}
