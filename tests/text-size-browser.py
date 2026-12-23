@@ -28,7 +28,7 @@ with sync_playwright() as p:
  anchor=pg.evaluate('()=>{const r=el("timeline"),t=r.getBoundingClientRect().top,n=[...el("messages").children].find(n=>n.getBoundingClientRect().bottom>t);return [n.dataset.messageId,n.getBoundingClientRect().top-t]}')
  btn.click();assert font()=='20.8px'
  assert abs(pg.evaluate('(id)=>[...el("messages").children].find(n=>n.dataset.messageId===id).getBoundingClientRect().top-el("timeline").getBoundingClientRect().top',anchor[0])-anchor[1])<3
- pg.reload();pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="49"]').wait_for();assert font()=='20.8px'
+ pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch-new');pg.reload();pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="49"]').wait_for();assert font()=='20.8px'
  pg.locator('#chat-tools').click();btn.click();assert font()=='16px'
  assert pg.evaluate('()=>Object.keys(localStorage).sort()')==['max-ui-text-size']
  pg.evaluate('()=>{Object.defineProperty(window,"localStorage",{configurable:true,get(){throw Error("denied")}})}')

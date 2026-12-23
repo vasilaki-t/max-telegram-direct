@@ -27,13 +27,13 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>nearLatest()')
  pg.evaluate('()=>el("timeline").scrollTop=100')
  pg.locator('#jump-latest').wait_for(state='visible')
- pg.evaluate('async()=>{await history("latest");await listDialogs();}')
+ pg.evaluate('async()=>{await fetchHistory("latest");await listDialogs();}')
  assert pg.evaluate('()=>msgRef===document.querySelector("#messages [data-message-id]")&&chatRef===document.querySelector("#dialogs button")')
  assert abs(pg.locator('#timeline').evaluate('(e)=>e.scrollTop')-100)<5
- state['count']=51;pg.evaluate('()=>history("latest")')
+ state['count']=51;pg.evaluate('()=>fetchHistory("latest")')
  pg.locator('#jump-latest').wait_for(state='visible');assert '1' in pg.locator('#jump-latest').inner_text()
  assert abs(pg.locator('#timeline').evaluate('(e)=>e.scrollTop')-100)<5
- pg.evaluate('()=>history("latest")');assert '1' in pg.locator('#jump-latest').inner_text()
+ pg.evaluate('()=>fetchHistory("latest")');assert '1' in pg.locator('#jump-latest').inner_text()
  pg.locator('#jump-latest').click();assert pg.locator('#jump-latest').is_hidden()
  assert pg.evaluate('()=>nearLatest()')
  assert not errs,errs;print(w,'unchanged refresh preserves DOM and scroll, new message counter correct and jumps to end');b.close()

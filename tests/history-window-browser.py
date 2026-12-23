@@ -32,7 +32,7 @@ with sync_playwright() as p:
  assert pg.locator('#older').is_hidden() and pg.locator('#history-limit').is_visible()
  assert pg.locator('[data-message-id]').first.get_attribute('data-message-id')=='1'
  assert pg.locator('[data-message-id]').last.get_attribute('data-message-id')=='240'
- n=len(calls);pg.evaluate('()=>history("latest")');assert len(calls)==n
+ n=len(calls);pg.evaluate('()=>fetchHistory("latest")');assert len(calls)==n
  assert pg.locator('#jump-unread').is_hidden()
  assert pg.locator('#history-later').is_visible()
  pg.locator('#history-later').click();pg.locator('[data-message-id="260"]').wait_for()

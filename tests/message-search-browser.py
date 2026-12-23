@@ -33,7 +33,7 @@ with sync_playwright() as p:
  assert pg.locator('#message-prev').is_disabled()
  pg.locator('#message-next').click()
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='25'
- state['count']=51;pg.evaluate('()=>history("latest")')
+ state['count']=51;pg.evaluate('()=>fetchHistory("latest")')
  assert pg.locator('#message-search-count').inner_text().startswith('2 из 4')
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='25'
  pg.locator('#message-query').fill('<script>')

@@ -22,8 +22,9 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.route('**/*',mock)
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic message').wait_for()
+ assert pg.evaluate('()=>location.hash===""&&typeof globalThis.history.pushState==="function"')
  pg.locator('#write').fill('private draft')
- state['unauthorized']=True;pg.evaluate('()=>history("latest").catch(handle)')
+ state['unauthorized']=True;pg.evaluate('()=>fetchHistory("latest").catch(handle)')
  pg.locator('#retry-load').wait_for(state='visible');assert pg.locator('#workspace').is_hidden();assert pg.locator('#write').input_value()==''
  assert pg.evaluate('()=>access===""&&drafts.size===0&&rows.length===0')
  state['unauthorized']=False;pg.locator('#retry-load').click();pg.locator('[data-peer="1"]').wait_for(state='visible')

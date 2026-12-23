@@ -2,7 +2,7 @@
 const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
-let standaloneEnabled=false,browserMode=false,browserSession=false;
+let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPending=false;
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
@@ -619,7 +619,7 @@ async function toLatest(){
   if(historyWindow){
     if(returningLatest)return;
     const seq=chatSeq;returningLatest=true;updateJump();notice();
-    try{await history("return");}catch(e){handle(e);}finally{if(seq===chatSeq){returningLatest=false;updateJump();}}
+    try{await fetchHistory("return");}catch(e){handle(e);}finally{if(seq===chatSeq){returningLatest=false;updateJump();}}
     return;
   }
   el("timeline").scrollTop=el("timeline").scrollHeight;unreadWhileBrowsing=0;updateJump();
@@ -850,7 +850,7 @@ async function searchEarlier(){
   try{
     for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
       const first=rows[0]?.id;
-      await history("older");if(searchScan!==scan||chatSeq!==scan.seq)return;
+      await fetchHistory("older");if(searchScan!==scan||chatSeq!==scan.seq)return;
       scan.pages++;updateMessageSearch(false);
       const found=messageMatches.filter(id=>Number(id)<first).at(-1);
       if(found){messageMatch=found;searchScanResult="Найдено раньше.";updateMessageSearch(true);return;}
@@ -911,7 +911,7 @@ function cancelHistory(){
   historyController?.abort();historyController=null;
   historyTail=Promise.resolve();
 }
-function history(kind="latest"){
+function fetchHistory(kind="latest"){
   const seq=chatSeq,id=peer;
   if(!id)return Promise.resolve();
   // Every response for a selected dialogue is applied in request order. A
@@ -967,18 +967,40 @@ function compactChat(open){
   el("app").classList.toggle("compact-chat",!!open);setChatTools(false);
   show("chat-tools",open);
 }
+function hasBrowserChatMarker(){return globalThis.history.state?.telegramChatView===true;}
+function pushBrowserChatMarker(){
+  if(!browserSession||hasBrowserChatMarker())return;
+  try{globalThis.history.pushState({telegramChatView:true},"",location.pathname+location.search);}catch{}
+}
+function clearBrowserChatMarker(){
+  if(hasBrowserChatMarker())try{globalThis.history.replaceState(null,"",location.pathname+location.search);}catch{}
+}
+function navigateBack(){
+  if(browserSession&&hasBrowserChatMarker()&&!browserBackPending){
+    browserBackPending=true;
+    try{globalThis.history.back();setTimeout(()=>{if(browserBackPending){browserBackPending=false;back(true);}},500);return;}catch{browserBackPending=false;}
+  }
+  if(!browserBackPending)back(true);
+}
+window.addEventListener("popstate",()=>{
+  if(!browserSession)return;
+  browserBackPending=false;
+  if(!hasBrowserChatMarker()&&peer)back(true);
+  else if(hasBrowserChatMarker()&&!peer)clearBrowserChatMarker();
+});
 async function select(id,keyboard=false){
-  if(phase!=="linked")return;
+  if(phase!=="linked"||browserBackPending)return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
   el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
-  el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
+  pushBrowserChatMarker();el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
-  try{await history("open");}catch(e){handle(e);}
+  try{await fetchHistory("open");}catch(e){handle(e);}
 }
 function back(restoreFocus=false){
+  browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
   el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
@@ -1021,7 +1043,7 @@ async function refreshLinked(force=false,initial=false){
     let updated=false;
     if(force||Date.now()-lastList>14000){await listDialogs();updated=true;}
     if(epoch!==sessionEpoch)return;
-    if(peer){await history();updated=true;}
+    if(peer){await fetchHistory();updated=true;}
     if(epoch!==sessionEpoch)return;
     if(updated){lastSync=Date.now();syncProblem=false;}
     if(!demo&&!browserSession&&Date.now()-lastPref>45000){
@@ -1077,6 +1099,7 @@ async function boot(){
       access=auth.access;accessOrigin=apiOrigin;
     }
     if(init && location.hash)try{historyReplace();}catch{}
+    if(browserSession&&!peer)clearBrowserChatMarker();
     booted=true;paintClientMode(demo?"demo":browserSession?"browser":"max");
     await refreshState();
   }catch(e){
@@ -1175,14 +1198,14 @@ el("dialog-filters").addEventListener("click",e=>{
   const b=e.target.closest("[data-filter]");if(!b)return;
   dialogFilter=b.dataset.filter;renderDialogs();
 });
-el("back").addEventListener("click",()=>back(true));
+el("back").addEventListener("click",navigateBack);
 el("chat-tools").addEventListener("click",()=>setChatTools(!el("app").classList.contains("tools-open")));
 el("banner-close").addEventListener("click",()=>notice());
 el("jump-latest").addEventListener("click",toLatest);
 el("history-later").addEventListener("click",async()=>{
   if(!historyWindow||!historyForward.length||loadingLater||returningLatest)return;
   stopSearchScan();const seq=chatSeq;loadingLater=true;updateJump();notice();
-  try{await history("newer");}catch(e){handle(e);}
+  try{await fetchHistory("newer");}catch(e){handle(e);}
   finally{if(seq===chatSeq){loadingLater=false;updateJump();}}
 });
 el("jump-unread").addEventListener("click",jumpUnread);
@@ -1200,11 +1223,11 @@ el("timeline").addEventListener("scroll",()=>{if(unreadWhileBrowsing&&nearLatest
 el("retry-history").addEventListener("click",async()=>{
   if(!peer||historyState!=="error"||el("retry-history").disabled)return;
   historyState="loading";paintHistoryState();notice();
-  try{await history("open");}catch(e){handle(e);}
+  try{await fetchHistory("open");}catch(e){handle(e);}
 });
 el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled||searchScan)return;b.disabled=true;
-  try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
+  try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;}
 });
 el("write").addEventListener("input",composerState);
 el("write").addEventListener("keydown",e=>{
@@ -1229,7 +1252,7 @@ el("composer").addEventListener("submit",async e=>{
     if(peer===id&&el("write").value===text)el("write").value="";
     composerState();
     if(peer===id){
-      try{await history(historyWindow?"return":"latest");}catch(err){handle(err);}
+      try{await fetchHistory(historyWindow?"return":"latest");}catch(err){handle(err);}
     }
   }catch(err){
     if(epoch===sessionEpoch&&!err.stale){

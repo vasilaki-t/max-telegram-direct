@@ -41,9 +41,17 @@ with tempfile.TemporaryDirectory() as tmp:
   pg.locator('#link').wait_for(state='visible');pg.locator('#link').click()
   pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic direct hello').wait_for()
   assert pg.locator('[data-filter="unread"]').count()==1
+  assert pg.evaluate('()=>JSON.stringify(globalThis.history.state)')=='{"telegramChatView":true}'
+  assert pg.url=='https://browser-test.local/'
+  pg.evaluate('()=>globalThis.history.back()');pg.wait_for_function('()=>peer===""')
+  assert pg.locator('#workspace').is_visible() and pg.locator('[data-peer="1"]').is_visible()
+  pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic direct hello').wait_for()
+  if w<500:
+   pg.locator('#back').click();pg.wait_for_function('()=>peer===""')
+   pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic direct hello').wait_for()
   pg.locator('#write').fill('draft');assert pg.locator('#composer-count').inner_text()=='5 / 4096'
   pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click()
   pg.locator('#browser-auth-panel').wait_for(state='visible')
-  assert pg.locator('#workspace').is_hidden() and pg.locator('#write').input_value()==''
+  assert pg.locator('#workspace').is_hidden() and pg.locator('#write').input_value()=='' and pg.evaluate('()=>globalThis.history.state===null')
   assert '/api/auth' not in calls and '/api/telegram/notifications' not in calls and not errors,errors
   print(w,'same-origin standalone entry, latest chat features and logout passed');b.close()

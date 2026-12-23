@@ -30,7 +30,7 @@ with sync_playwright() as p:
  assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','Вчера','Сегодня']
  assert pg.locator('[data-message-id]').count()==6
  pg.clock.set_fixed_time(__import__('datetime').datetime(2026,12,24,12,tzinfo=__import__('datetime').timezone.utc))
- pg.evaluate('()=>history("latest")')
+ pg.evaluate('()=>fetchHistory("latest")')
  assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','22 декабря 2026 г.','Вчера']
  assert not errors,errors
  print(w,'local date grouping, older pages, invalid date and midnight update pass');b.close()

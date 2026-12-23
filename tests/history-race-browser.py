@@ -27,7 +27,7 @@ with sync_playwright() as p:
    opts.signal.addEventListener('abort',abort,{once:true});
    window.waiting.push({resolve:(data)=>{opts.signal.removeEventListener('abort',abort);resolve(new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}}));},signal:opts.signal});
  }):window.realFetch(url,opts);
- window.historyResult1=history('latest');window.historyResult2=history('latest');
+ window.historyResult1=fetchHistory('latest');window.historyResult2=fetchHistory('latest');
  }""")
  pg.wait_for_function('()=>calls===1')
  pg.evaluate("""()=>waiting[0].resolve({messages:[{id:51,text:'First ordered refresh',at:'2026-12-23T11:00:00Z'}],older:true})""")
@@ -36,14 +36,14 @@ with sync_playwright() as p:
  pg.evaluate('()=>Promise.all([historyResult1,historyResult2])')
  assert pg.locator('#messages').inner_text().find('Second ordered refresh')>=0
  assert 'First ordered refresh' not in pg.locator('#messages').inner_text()
- pg.evaluate('()=>{window.capHistory=history("latest")}')
+ pg.evaluate('()=>{window.capHistory=fetchHistory("latest")}')
  pg.wait_for_function('()=>calls===3')
  pg.evaluate("""()=>waiting[2].resolve({messages:Array.from({length:240},(_,i)=>({id:100+i,text:'Page '+i,at:'2026-12-23T11:00:00Z'})),older:true})""")
  pg.evaluate('()=>capHistory')
  assert pg.locator('#messages [data-message-id]').count()==240
  assert pg.locator('#older').is_visible()
  assert pg.locator('#history-limit').is_hidden()
- pg.evaluate('()=>{window.cancelledHistory=history("latest");window.queuedHistory=history("latest")}')
+ pg.evaluate('()=>{window.cancelledHistory=fetchHistory("latest");window.queuedHistory=fetchHistory("latest")}')
  pg.wait_for_function('()=>calls===4')
  if w<500: pg.locator('#back').click()
  pg.locator('[data-peer="2"]').click()
