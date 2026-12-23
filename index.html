@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="api-origin-config" content="./api-origin.json">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self' https://max.vasilaki.ru https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; manifest-src 'self'; connect-src 'self' https://max.vasilaki.ru https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0a6297">
@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.3cc280727786d6ce.css"><script defer src="./assets/app.b22daa145af84b3a.js"></script>
+<link rel="stylesheet" href="./assets/app.6131ef499961e03d.css"><script defer src="./assets/app.81ef1c9c37c75825.js"></script>
 </head>
 <body>
 <div id="app">
@@ -97,5 +97,9 @@
   <div class="photo-viewer-bar"><strong id="photo-viewer-title">Фото</strong><button id="photo-zoom" type="button" class="quiet" aria-pressed="false" aria-label="Увеличить превью вдвое">2×</button><button id="photo-viewer-close" type="button" class="quiet" aria-label="Закрыть фото">×</button></div>
   <div id="photo-stage" tabindex="0" aria-label="Превью фото, прокрутка при увеличении"><img id="photo-viewer-image" alt="Просмотр фото из Telegram"></div>
   <div class="photo-viewer-bar"><button id="photo-viewer-prev" type="button" class="quiet" aria-label="Предыдущее фото">←</button><small id="photo-viewer-count" role="status"></small><button id="photo-viewer-next" type="button" class="quiet" aria-label="Следующее фото">→</button></div>
+</dialog>
+<dialog id="audio-viewer" aria-labelledby="audio-viewer-title">
+  <div class="photo-viewer-bar"><strong id="audio-viewer-title">Аудио</strong><button id="audio-close" type="button" class="quiet" aria-label="Закрыть аудио">×</button></div>
+  <p id="audio-name"></p><audio id="audio-player" controls preload="metadata"></audio><small id="audio-status" role="status">Нажмите воспроизведение.</small>
 </dialog>
 </body></html>
