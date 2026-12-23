@@ -14,7 +14,8 @@ let lastSync=0,syncProblem=false,syncManual=false;
 let viewerKey=null,downloadTask=null,mediaFilter="all",mediaRenderKey="";
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
-const pictureCache=new Map(), pictureJobs=new Map();
+const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
+const previewLimit=2*1024*1024,previewCacheLimit=24*1024*1024;let pictureBytes=0;
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
 const dateFormat=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"});
 const dayFormat=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"});
@@ -302,13 +303,40 @@ function queuePicture(target){
   job.targets.add(target);
   void processPictures();
 }
-function savePicture(key,url){
-  pictureCache.set(key,url);
-  while(pictureCache.size>240){
-    const oldest=pictureCache.keys().next().value, oldUrl=pictureCache.get(oldest);
-    if(oldUrl)URL.revokeObjectURL(oldUrl);
-    pictureCache.delete(oldest);
+function savePicture(key,url,size=0){
+  pictureBytes-=pictureSizes.get(key)||0;
+  pictureCache.set(key,url);pictureSizes.set(key,size);pictureBytes+=size;
+  while(pictureCache.size>240||pictureBytes>previewCacheLimit){
+    const oldest=[...pictureCache.keys()].find(k=>k!==viewerKey&&k!==key);
+    if(!oldest)break;
+    const oldUrl=pictureCache.get(oldest);if(oldUrl)URL.revokeObjectURL(oldUrl);
+    pictureBytes-=pictureSizes.get(oldest)||0;pictureSizes.delete(oldest);pictureCache.delete(oldest);
+    for(const target of document.querySelectorAll("[data-picture-key]")){
+      if(target.dataset.pictureKey!==oldest)continue;
+      const img=target.querySelector("img");img.removeAttribute("src");img.hidden=true;
+      target.querySelector(".image-fallback").hidden=false;
+      if(target.classList.contains("photo-preview"))target.disabled=true;
+      pictureObserver?.observe(target);
+    }
   }
+}
+async function boundedPreview(response,epoch){
+  const raw=response.headers.get("Content-Length"),declared=raw&&/^\d+$/.test(raw)?Number(raw):null;
+  if(declared!==null&&declared>previewLimit){void response.body?.cancel().catch(()=>{});return null;}
+  if(!response.body)return null;
+  const reader=response.body.getReader(),chunks=[];let bytes=0;
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(epoch!==pictureEpoch||bytes+(value?.byteLength||0)>previewLimit){void reader.cancel().catch(()=>{});return null;}
+      if(done)break;
+      chunks.push(value);bytes+=value.byteLength;
+    }
+    if(!bytes)return null;
+    const blob=new Blob(chunks,{type:"image/jpeg"});
+    const signature=new Uint8Array(await blob.slice(0,3).arrayBuffer());
+    return signature[0]===255&&signature[1]===216&&signature[2]===255?blob:null;
+  }catch{return null;}finally{reader.releaseLock();}
 }
 async function processPictures(){
   if(pictureWorker||Date.now()<pictureBlockedUntil)return;
@@ -331,10 +359,11 @@ async function processPictures(){
           break;
         }
         if(r.status===404||r.status===422)savePicture(key,null);
-        else if(r.ok&&r.headers.get("Content-Type")?.startsWith("image/jpeg")){
-          const blob=await r.blob();
+        else if(r.ok&&r.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()==="image/jpeg"){
+          const blob=await boundedPreview(r,epoch);
           if(epoch!==pictureEpoch)continue;
-          const url=URL.createObjectURL(blob);savePicture(key,url);
+          if(!blob){savePicture(key,null);continue;}
+          const url=URL.createObjectURL(blob);savePicture(key,url,blob.size);
           for(const target of job.targets)showPicture(target,url);
         }
       }catch{}finally{
@@ -348,7 +377,7 @@ function clearPictures(){
   closePhotoViewer(false);pictureEpoch++;pictureController?.abort();clearTimeout(pictureRetry);pictureBlockedUntil=0;
   pictureJobs.clear();
   for(const url of pictureCache.values())if(url)URL.revokeObjectURL(url);
-  pictureCache.clear();
+  pictureCache.clear();pictureSizes.clear();pictureBytes=0;
 }
 function avatar(d){
   const initials=d.title.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join("").toLocaleUpperCase("ru")||"?";
