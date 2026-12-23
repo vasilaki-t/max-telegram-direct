@@ -28,7 +28,10 @@ with sync_playwright() as p:
  pg.locator('.photo-preview').last.wait_for()
  for i in range(2):
   pg.locator('.photo-preview').nth(i).scroll_into_view_if_needed();pg.wait_for_function('(i)=>!document.querySelectorAll(".photo-preview")[i].disabled',arg=i)
- pg.locator('.photo-preview').first.click()
+ pg.locator('#chat-media').click();pg.locator('[data-media-filter="photo"]').click()
+ assert pg.locator('[data-catalog-action="photo"]').count()==2
+ pg.locator('[data-catalog-action="photo"][data-catalog-id="1"]').click()
+ assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('#photo-viewer').is_visible()
  pg.wait_for_function('()=>document.querySelector("#photo-viewer-image").naturalWidth===40')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
