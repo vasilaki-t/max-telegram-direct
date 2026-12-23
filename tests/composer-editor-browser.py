@@ -14,12 +14,20 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  if path.endswith('/send'):sends.append(route.request.post_data_json)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Editor test','preview':'Old','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':'message '+str(i)+' test '*12,'out':False} for i in range(1,50)], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Editor test with very long chat title for narrow devices','preview':'Old','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':'message '+str(i)+' test '*12,'out':False} for i in range(1,50)], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.get_by_text('message 49 test '*0+'message 49',exact=False).last.wait_for()
+ assert pg.locator('#send svg').count()==1 and pg.locator('#send').get_attribute('aria-label')=='Отправить сообщение'
+ for id in ['find-message','chat-media','chat-tools']+(['back'] if w<641 else []):
+  target=pg.locator('#'+id);box=target.bounding_box();assert target.locator('svg').count()==1 and target.get_attribute('aria-label')
+  assert box['width']>=43 and box['height']>=43 and box['x']+box['width']<=w
+ assert pg.locator('#room-name').evaluate('(n)=>n.clientWidth>40')
+ assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
+ pg.locator('#find-message').click();assert pg.locator('#message-search').is_visible();pg.locator('#message-close').click()
+ pg.locator('#chat-media').click();assert pg.locator('#media-browser').is_visible();pg.locator('#media-browser-close').click()
  field=pg.locator('#write');initial=field.bounding_box()['height']
  field.fill('\n'.join(['Text row']*12));assert field.bounding_box()['height']>initial+30
  assert field.bounding_box()['height']<=h*0.25+2
