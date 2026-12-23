@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark"><title>Telegram в MAX</title>
-<link rel="stylesheet" href="./assets/app.2f840db2f6dfd60a.css"><script defer src="./assets/app.2ccb6838e7e66404.js"></script>
+<link rel="stylesheet" href="./assets/app.a229108d8cc70be4.css"><script defer src="./assets/app.6fdc6971da363aaa.js"></script>
 </head>
 <body>
 <div id="app">
@@ -44,6 +44,11 @@
   <main id="workspace" hidden>
     <aside class="left" aria-label="Список чатов">
       <div class="searchline"><h1>Чаты</h1><input id="search" type="search" placeholder="Найти среди чатов" aria-label="Найти среди чатов"></div>
+      <div id="dialog-filters" role="group" aria-label="Фильтр чатов">
+        <button type="button" class="quiet" data-filter="all" aria-pressed="true">Все</button>
+        <button type="button" class="quiet" data-filter="unread" aria-pressed="false">Новые</button>
+        <button type="button" class="quiet" data-filter="draft" aria-pressed="false">Черновики</button>
+      </div>
       <ul id="dialogs"></ul>
     </aside>
     <article class="right" aria-label="Переписка">

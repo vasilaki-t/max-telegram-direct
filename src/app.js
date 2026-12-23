@@ -8,6 +8,7 @@ let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null;
 let messageMatches=[],messageMatch=null;
+let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
 let viewerKey=null;
 const drafts=new Map(), pending=new Map();
@@ -127,6 +128,8 @@ function composerState(){
   el("send-status").textContent=status;show("send-status",!!status);
   send.disabled=!peer||phase!=="linked"||busy||!text.trim();
   send.setAttribute("aria-busy",String(p?.status==="sending"));
+  if(peer)rememberDraft(peer,text);
+  renderDialogs();
 }
 const pictureObserver=typeof IntersectionObserver==="function"?new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting)queuePicture(entry.target);
@@ -265,11 +268,24 @@ function closePhotoViewer(restoreFocus=true){
   el("photo-viewer-image").removeAttribute("src");
   if(restoreFocus&&key)Array.from(el("messages").querySelectorAll(".photo-preview")).find(b=>b.dataset.pictureKey===key)?.focus({preventScroll:true});
 }
+function rememberDraft(id,text){
+  if(text)drafts.set(id,text);else drafts.delete(id);
+}
+function hasDraft(id){return !!drafts.get(id)?.trim();}
 function renderDialogs(){
-  const term=el("search").value.toLocaleLowerCase("ru");
+  const term=el("search").value.trim().toLocaleLowerCase("ru");
   const root=el("dialogs");
-  const list=dialogs.filter(d=>!term||d.title.toLocaleLowerCase("ru").includes(term));
-  const key=JSON.stringify([term,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id])]);
+  const unreadCount=dialogs.filter(d=>d.unread>0).length;
+  const draftCount=dialogs.filter(d=>hasDraft(d.id)).length;
+  for(const b of el("dialog-filters").querySelectorAll("[data-filter]")){
+    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:null;
+    const label=f==="all"?"Все":f==="unread"?"Новые":"Черновики";
+    b.textContent=label+(count?" ("+count+")":"");
+    b.setAttribute("aria-pressed",String(f===dialogFilter));
+  }
+  const list=dialogs.filter(d=>(!term||d.title.toLocaleLowerCase("ru").includes(term))&&
+    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)));
+  const key=JSON.stringify([term,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id)])]);
   if(key===dialogRenderKey)return;
   dialogRenderKey=key;const focus=document.activeElement?.dataset?.peer;
   forgetPictureNodes(root);root.replaceChildren();
@@ -278,10 +294,10 @@ function renderDialogs(){
     btn.type="button";btn.dataset.peer=d.id;btn.setAttribute("aria-current",String(d.id===peer));
     btn.append(avatar(d),node("strong",d.title));
     if(d.unread>0)btn.append(node("small",String(d.unread),"badge"));
-    btn.append(node("span",d.preview||"Нет текста","dialog-preview"));
+    btn.append(node("span",hasDraft(d.id)?"Черновик":d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)?" draft-indicator":"")));
     li.append(btn);root.append(li);
   }
-  if(!list.length)root.append(node("li",term?"Ничего не найдено":"Нет недавних диалогов","fine"));
+  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":"Нет недавних диалогов","fine"));
   if(focus)Array.from(root.querySelectorAll("[data-peer]")).find(b=>b.dataset.peer===focus)?.focus({preventScroll:true});
 }
 async function listDialogs(){
@@ -403,18 +419,18 @@ async function readHistory(kind,seq,id){
 async function select(id){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
-  if(peer)drafts.set(peer,el("write").value);
+  if(peer)rememberDraft(peer,el("write").value);
   closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("composer",true);composerState();el("workspace").classList.add("show-chat");renderDialogs();renderMessages();
   try{await history("open");}catch(e){handle(e);}
 }
 function back(){
-  if(peer)drafts.set(peer,el("write").value);
+  if(peer)rememberDraft(peer,el("write").value);
   closePhotoViewer(false);closeMessageSearch();show("find-message",false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
 }
-function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
+function reset(){dialogs=[];dialogFilter="all";back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -542,6 +558,10 @@ el("unlink").addEventListener("click",async()=>{
 });
 el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer);});
 el("search").addEventListener("input",renderDialogs);
+el("dialog-filters").addEventListener("click",e=>{
+  const b=e.target.closest("[data-filter]");if(!b)return;
+  dialogFilter=b.dataset.filter;renderDialogs();
+});
 el("back").addEventListener("click",back);
 el("jump-latest").addEventListener("click",toLatest);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
