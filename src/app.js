@@ -815,44 +815,50 @@ function mediaRecords(){
   const entries=new Map(Array.from(el("messages").querySelectorAll("[data-message-id]")).map(n=>[n.dataset.messageId,n]));
   return rows.map(m=>{
     const categories=[],links=entries.get(String(m.id))?.querySelectorAll(".message-link");
-    if(m.media?.image_id)categories.push("photo");else if(m.media)categories.push("file");
+    if(m.media?.image_id)categories.push("photo");else if(m.media){
+      categories.push("file");
+      if(audioExtension(m.media.label))categories.push("audio");
+      else if(videoExtension(m.media.label))categories.push("video");
+    }
     if(links?.length)categories.push("link");
     const label=m.media?.label||(m.media?.image_id?"Фото":m.media?"Вложение":links?.[0]?.textContent||"");
     const date=m.at?new Date(m.at):null;
-    return {id:String(m.id),categories,label,day:localDay(date)?dayFormat.format(date):""};
+    return {id:String(m.id),categories,label,day:localDay(date)?dayFormat.format(date):"",searchText:[label,m.text,m.sender_name,...Array.from(links||[],n=>n.textContent)].filter(Boolean).join(" ")};
   }).filter(item=>item.categories.length).reverse();
 }
 function paintMediaBrowser(){
   if(!el("media-browser").open)return;
-  const items=mediaRecords();
+  const term=normalizeChatSearch(el("media-query").value);
+  const items=mediaRecords().filter(item=>!term||term.split(/\s+/).every(word=>normalizeChatSearch(item.searchText).includes(word)));
   const matches=items.filter(item=>mediaFilter==="all"||item.categories.includes(mediaFilter));
-  const key=JSON.stringify([mediaFilter,items]);if(key===mediaRenderKey)return;mediaRenderKey=key;
+  const key=JSON.stringify([mediaFilter,term,items]);if(key===mediaRenderKey)return;mediaRenderKey=key;
   for(const b of el("media-filters").querySelectorAll("[data-media-filter]")){
     const f=b.dataset.mediaFilter, count=f==="all"?items.length:items.filter(item=>item.categories.includes(f)).length;
-    const name={all:"Все",photo:"Фото",file:"Файлы",link:"Ссылки"}[f];
+    const name={all:"Все",photo:"Фото",file:"Файлы",link:"Ссылки",audio:"Аудио",video:"Видео"}[f];
     b.textContent=name+" ("+count+")";b.setAttribute("aria-pressed",String(f===mediaFilter));
   }
   el("media-count").textContent=matches.length+" · только в загруженной истории";
-  const root=el("media-list");root.replaceChildren();
+  const root=el("media-list"),focused=document.activeElement?.dataset?.mediaMessage;root.replaceChildren();
   for(const item of matches){
     const li=node("li"),b=node("button",undefined,"quiet");
     b.type="button";b.dataset.mediaMessage=item.id;
-    const type=item.categories.map(x=>({photo:"Фото",file:"Вложение",link:"Ссылка"})[x]).join(" · ");
+    const type=item.categories.map(x=>({photo:"Фото",file:"Вложение",link:"Ссылка",audio:"Аудио",video:"Видео"})[x]).join(" · ");
     b.append(node("strong",item.label||type),node("small",[type,item.day].filter(Boolean).join(" · ")));
     li.append(b);root.append(li);
   }
-  if(!matches.length)root.append(node("li","В загруженной истории ничего нет.","fine"));
+  if(!matches.length)root.append(node("li",term?"В загруженных вложениях ничего не найдено.":"В загруженной истории ничего нет.","fine"));
+  if(focused)([...root.querySelectorAll("[data-media-message]")].find(b=>b.dataset.mediaMessage===focused)||el("media-query")).focus({preventScroll:true});
 }
 function closeMediaBrowser(restoreFocus=true){
   const dialog=el("media-browser");if(dialog.open)dialog.close();
   el("media-list").replaceChildren();el("media-count").textContent="Только загруженная история.";
-  mediaFilter="all";mediaRenderKey="";
+  mediaFilter="all";mediaRenderKey="";el("media-query").value="";
   if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
 }
 function openMediaBrowser(){
   if(!peer||phase!=="linked")return;
   const dialog=el("media-browser");if(!dialog.open)dialog.showModal();
-  mediaFilter="all";mediaRenderKey="";paintMediaBrowser();el("media-browser-close").focus();
+  mediaFilter="all";mediaRenderKey="";el("media-query").value="";paintMediaBrowser();el("media-browser-close").focus();
 }
 function jumpToMediaMessage(id){
   closeMediaBrowser();
@@ -1303,6 +1309,7 @@ el("chat-media").addEventListener("click",openMediaBrowser);
 el("media-browser-close").addEventListener("click",()=>closeMediaBrowser());
 el("media-browser").addEventListener("cancel",e=>{e.preventDefault();closeMediaBrowser();});
 el("media-browser").addEventListener("click",e=>{if(e.target===el("media-browser"))closeMediaBrowser();});
+el("media-query").addEventListener("input",paintMediaBrowser);
 el("media-filters").addEventListener("click",e=>{const b=e.target.closest("[data-media-filter]");if(!b)return;mediaFilter=b.dataset.mediaFilter;paintMediaBrowser();});
 el("media-list").addEventListener("click",e=>{const b=e.target.closest("[data-media-message]");if(b)jumpToMediaMessage(b.dataset.mediaMessage);});
 el("photo-viewer-close").addEventListener("click",()=>closePhotoViewer());

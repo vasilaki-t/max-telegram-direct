@@ -107,3 +107,5 @@
 #audio-viewer{width:min(94vw,480px);max-width:94vw;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--paper);color:var(--text)}#audio-viewer::backdrop{background:#000b}#audio-player{width:100%;display:block;margin:8px 0}#audio-name{overflow-wrap:anywhere;font-weight:600}
 
 #audio-viewer:has(#video-player:not([hidden])){width:min(94vw,760px);max-height:94dvh}#video-player{width:100%;max-height:58dvh;display:block;background:#000;border-radius:8px;margin:8px 0}
+
+#media-query{width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--paper);margin-bottom:6px}#media-count{display:block}#media-list{max-height:max(85px,min(48dvh,calc(85dvh - 195px)))}

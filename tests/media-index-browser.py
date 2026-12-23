@@ -14,7 +14,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path'},{'id':4,'text':'Plain text'}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path'},{'id':4,'text':'Plain text'},{'id':5,'text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  if path.endswith('/photo/1'):return route.fulfill(status=404,headers=headers)
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
@@ -23,14 +23,19 @@ with sync_playwright() as p:
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="4"]').wait_for()
  pg.locator('#chat-media').click()
  assert pg.locator('#media-browser').is_visible()
- assert pg.locator('[data-media-message]').count()==3
+ assert pg.locator('[data-media-message]').count()==5
+ pg.locator('[data-media-filter="audio"]').click();assert pg.locator('[data-media-message="5"]').is_visible() and pg.locator('[data-media-message]').count()==1
+ pg.locator('[data-media-filter="video"]').click();assert pg.locator('[data-media-message="6"]').is_visible() and pg.locator('[data-media-message]').count()==1
+ pg.locator('[data-media-filter="all"]').click();pg.locator('#media-query').fill('note report');assert pg.locator('[data-media-message="5"]').is_visible() and pg.locator('[data-media-message]').count()==1
+ pg.locator('#media-query').fill('none');assert pg.get_by_text('В загруженных вложениях ничего не найдено.').is_visible()
+ pg.locator('#media-query').fill('')
  pg.locator('[data-media-filter="file"]').click()
- assert pg.locator('[data-media-message]').count()==1 and pg.locator('[data-media-message="2"]').is_visible()
+ assert pg.locator('[data-media-message]').count()==3 and pg.locator('[data-media-message="2"]').is_visible()
  pg.locator('[data-media-filter="link"]').click();assert pg.locator('[data-media-message="3"]').is_visible()
  pg.locator('[data-media-filter="photo"]').click();assert pg.locator('[data-media-message="1"]').is_visible()
  pg.locator('[data-media-message="1"]').click();assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')
- assert pg.locator('#media-list li').count()==0
+ assert pg.locator('#media-list li').count()==0 and pg.locator('#media-query').input_value()==''
  pg.locator('#chat-media').click();pg.evaluate('()=>select("2")')
  assert pg.locator('#media-browser').is_hidden() and pg.locator('#media-list li').count()==0
  pg.locator('#chat-media').click();assert pg.get_by_text('В загруженной истории ничего нет.').is_visible()
