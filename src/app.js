@@ -132,7 +132,7 @@ async function configureApi(){
   const response=await fetch(configUrl.href,{cache:"no-store",credentials:"omit",signal:timeoutSignal(15000)});
   if(!response.ok)throw new Error("Сервер Telegram временно недоступен. Откройте приложение позже.");
   const config=await response.json(), candidate=new URL(config.apiOrigin);
-  if(candidate.protocol!=="https:"||!candidate.hostname.endsWith(".trycloudflare.com")||candidate.origin!==config.apiOrigin)
+  if(candidate.protocol!=="https:"||(candidate.origin!=="https://max.vasilaki.ru"&&!candidate.hostname.endsWith(".trycloudflare.com"))||candidate.origin!==config.apiOrigin)
     throw new Error("Не удалось проверить адрес сервера Telegram.");
   if(access&&accessOrigin!==candidate.origin)invalidateAuth();
   apiOrigin=candidate.origin;
