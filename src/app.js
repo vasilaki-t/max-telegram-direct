@@ -190,12 +190,25 @@ function gate(data){
   if(!password)el("password").value="";
 }
 function route(id){return "dialogs/"+encodeURIComponent(id);}
+function visibleHeight(){
+  const viewport=window.visualViewport;
+  if(viewport&&Math.abs(viewport.scale-1)<0.01&&Number.isFinite(viewport.height)&&viewport.height>=160)return Math.round(viewport.height);
+  return null;
+}
+function fitViewport(){
+  const app=el("app"),rail=el("timeline"),atBottom=!!peer&&nearLatest();
+  const height=visibleHeight();
+  if(height!==null)app.style.setProperty("--visible-height",height+"px");
+  else app.style.removeProperty("--visible-height");
+  sizeComposer();
+  if(atBottom)rail.scrollTop=rail.scrollHeight;
+}
 function sizeComposer(){
   const field=el("write"),rail=el("timeline");
   if(!field.getClientRects().length)return;
   const atBottom=nearLatest(),selectionTop=field.scrollTop;
   field.style.height="auto";
-  const limit=Math.max(44,Math.floor((window.visualViewport?.height??window.innerHeight)*0.25));
+  const limit=Math.max(44,Math.floor((visibleHeight()??window.innerHeight)*0.25));
   field.style.height=Math.min(limit,Math.max(44,field.scrollHeight+2))+"px";
   field.scrollTop=selectionTop;
   if(atBottom)rail.scrollTop=rail.scrollHeight;
@@ -916,8 +929,8 @@ el("write").addEventListener("keydown",e=>{
   e.preventDefault();
   if(!e.repeat&&!el("send").disabled)el("composer").requestSubmit(el("send"));
 });
-window.addEventListener("resize",sizeComposer);
-window.visualViewport?.addEventListener("resize",sizeComposer);
+window.addEventListener("resize",fitViewport);
+window.visualViewport?.addEventListener("resize",fitViewport);
 el("composer").addEventListener("submit",async e=>{
   e.preventDefault();if(!peer||busy||phase!=="linked")return;
   const epoch=sessionEpoch,id=peer,text=el("write").value;
@@ -1000,4 +1013,4 @@ setInterval(async()=>{
   catch(e){if(epoch===sessionEpoch)handle(e);}
   finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
 },4000);
-void boot();
+fitViewport();void boot();
