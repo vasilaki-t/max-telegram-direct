@@ -25,15 +25,23 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click()
- pg.wait_for_function('()=>document.querySelectorAll(".photo-preview:not(:disabled)").length===2')
+ pg.locator('.photo-preview').last.wait_for()
+ for i in range(2):
+  pg.locator('.photo-preview').nth(i).scroll_into_view_if_needed();pg.wait_for_function('(i)=>!document.querySelectorAll(".photo-preview")[i].disabled',arg=i)
  pg.locator('.photo-preview').first.click()
  assert pg.locator('#photo-viewer').is_visible()
  pg.wait_for_function('()=>document.querySelector("#photo-viewer-image").naturalWidth===40')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  assert pg.locator('#photo-viewer-prev').is_disabled()
+ pg.locator('#photo-zoom').click();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='true'
+ assert pg.evaluate('()=>el("photo-stage").scrollWidth>el("photo-stage").clientWidth&&el("photo-stage").scrollHeight>el("photo-stage").clientHeight')
+ pg.locator('#photo-stage').focus();pg.keyboard.press('ArrowRight')
+ assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
+ pg.locator('#photo-zoom').click();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false'
+ pg.locator('#photo-zoom').click()
  pg.locator('#photo-viewer-next').click()
  assert pg.locator('#photo-viewer-count').inner_text().startswith('2 из 2')
- assert pg.locator('#photo-viewer-next').is_disabled()
+ assert pg.locator('#photo-viewer-next').is_disabled() and pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false'
  pg.keyboard.press('ArrowLeft')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  pg.keyboard.press('Escape');assert pg.locator('#photo-viewer').is_hidden()
@@ -47,4 +55,4 @@ with sync_playwright() as p:
  assert pg.locator('#photo-viewer').is_hidden()
  assert pg.locator('#photo-viewer-image').get_attribute('src') is None
  assert len([r for r in requests if '/photo/' in r[1]])==2
- assert not errs,errs;print(w,'photo preview opens cached JPEGs, navigation and modal cleanup OK');b.close()
+ assert not errs,errs;print(w,'photo preview zoom, pan, navigation, cached JPEG and modal cleanup OK');b.close()
