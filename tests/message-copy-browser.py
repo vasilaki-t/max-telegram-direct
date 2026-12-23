@@ -35,6 +35,23 @@ with sync_playwright() as p:
  pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="select"]').click()
  assert pg.locator('[data-select-message="2"]').get_attribute('aria-pressed')=='true'
  pg.locator('#selection-close').click()
+
+ # Long touch opens only on stationary release, never executes actions.
+ def touch_event(kind,x=12,y=15,pointer=11,primary=True):
+  pg.locator('[data-message-id="1"] .message-text').evaluate('(n,v)=>n.dispatchEvent(new PointerEvent(v.kind,{bubbles:true,pointerType:"touch",isPrimary:v.primary,pointerId:v.pointer,clientX:v.x,clientY:v.y}))',dict(kind=kind,x=x,y=y,pointer=pointer,primary=primary))
+ touch_event('pointerdown');pg.wait_for_timeout(100);touch_event('pointerup');assert pg.locator('#message-actions').is_hidden()
+ touch_event('pointerdown');touch_event('pointermove',x=40);pg.wait_for_timeout(580);touch_event('pointerup',x=40);assert pg.locator('#message-actions').is_hidden()
+ touch_event('pointerdown');touch_event('pointerdown',pointer=12,primary=False);pg.wait_for_timeout(580);touch_event('pointerup');assert pg.locator('#message-actions').is_hidden()
+ touch_event('pointerdown');touch_event('pointercancel');pg.wait_for_timeout(580);touch_event('pointerup');assert pg.locator('#message-actions').is_hidden()
+ touch_event('pointerdown');pg.wait_for_timeout(580);touch_event('pointerup');assert pg.locator('#message-actions').is_visible()
+ pg.keyboard.press('Escape')
+ if w<500:
+  pg.locator('[data-message-id="1"]').scroll_into_view_if_needed();box=pg.locator('[data-message-id="1"]').bounding_box()
+  # Bubble padding: do not intercept actual native text/link selection.
+  cdp=pg.context.new_cdp_session(pg);pt={'x':box['x']+3,'y':box['y']+3}
+  cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[pt]});pg.wait_for_timeout(650);cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+  pg.locator('#message-actions').wait_for(state='visible');pg.keyboard.press('Escape')
+
  pg.locator('[data-message-menu="1"]').click();pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-actions').is_hidden() and pg.locator('#privacy-cover').is_visible();pg.locator('#show-screen').click()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>back()');assert pg.locator('#message-actions').is_hidden()
