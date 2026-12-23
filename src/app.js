@@ -452,8 +452,8 @@ function avatar(d){
 function paintRoomIdentity(d){
   const title=d?.title||"Выберите чат",name=el("room-name");
   if(name.textContent!==title)name.textContent=title;
-  if(d)name.title=title;else name.removeAttribute("title");
-  roomAvatar(d);
+  name.disabled=!d;if(d)name.title=title;else name.removeAttribute("title");
+  roomAvatar(d);paintChatInfo();
 }
 function roomAvatar(d){
   const key=d?JSON.stringify([d.id,d.title,d.avatar_id]):"";
@@ -748,7 +748,7 @@ function renderDialogs(){
 }
 async function listDialogs(){
   const next=checkedDialogs(await api("dialogs"));dialogs=next;lastList=Date.now();renderDialogs();
-  if(peer){const current=dialogs.find(d=>d.id===peer);if(current)paintRoomIdentity(current);}
+  if(peer){const current=dialogs.find(d=>d.id===peer);if(current)paintRoomIdentity(current);else paintChatInfo();}
 }
 function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
 function updateJump(){
@@ -952,7 +952,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   if(nextAnchor)rail.scrollTop+=nextAnchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-anchorOffset;
   else rail.scrollTop=anchor?Math.max(0,pos+rail.scrollHeight-height):(forceBottom||wasBottom?rail.scrollHeight:pos);
   if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
-  updateMessageSearch(false);paintPhotoViewer();paintDownloadButtons();paintMediaBrowser();paintSelection();
+  updateMessageSearch(false);paintPhotoViewer();paintDownloadButtons();paintMediaBrowser();paintChatInfo();paintSelection();
 }
 function fallbackCopy(text,parent=document.body){
   const helper=node("textarea",undefined,"clipboard-helper"),focused=document.activeElement;
@@ -1070,6 +1070,29 @@ function paintMediaBrowser(){
   }
   if(!matches.length)root.append(node("li",term?"В загруженных вложениях ничего не найдено.":"В загруженной истории ничего нет.","fine"));
   if(focused||activeAction||activeLink)([...root.querySelectorAll("[data-media-message],[data-catalog-action],[data-catalog-link]")].find(b=>!b.disabled&&(focused?b.dataset.mediaMessage===focused:activeLink?b.dataset.catalogLink===activeLink:b.dataset.catalogAction===activeAction&&b.dataset.catalogId===activeId))||el("media-query")).focus({preventScroll:true});
+}
+let chatInfoPeer="";
+function paintChatInfo(){
+  if(!el("chat-info").open)return;
+  if(!peer||chatInfoPeer!==peer||phase!=="linked"){closeChatInfo(false);return;}
+  const d=dialogs.find(x=>x.id===peer),name=el("room-name").textContent;
+  el("chat-info-name").textContent=name;
+  const date=d?.at?new Date(d.at):null;
+  el("chat-info-last").textContent=localDay(date)?"Последнее сообщение: "+dayFormat.format(date)+" "+dateFormat.format(date):"";
+  const records=mediaRecords(),counts=[["Сообщений загружено",rows.length],["Фото",records.filter(m=>m.categories.includes("photo")).length],["Файлы",records.filter(m=>m.categories.includes("file")).length],["Ссылки",records.reduce((sum,m)=>sum+m.links.length,0)]];
+  if(d)counts.unshift(["Непрочитанных",d.unread]);
+  const root=el("chat-info-stats");root.replaceChildren();
+  for(const [label,count] of counts){root.append(node("dt",label),node("dd",String(count)));}
+}
+function closeChatInfo(restore=true){
+  const dialog=el("chat-info");chatInfoPeer="";if(dialog.open)dialog.close();
+  el("chat-info-name").textContent="";el("chat-info-last").textContent="";el("chat-info-stats").replaceChildren();
+  if(restore&&peer)el("room-name").focus({preventScroll:true});
+}
+function openChatInfo(){
+  if(!peer||phase!=="linked"||el("privacy-cover").open)return;
+  chatInfoPeer=peer;const dialog=el("chat-info");if(!dialog.open)dialog.showModal();
+  paintChatInfo();el("chat-info-close").focus();
 }
 function closeMediaBrowser(restoreFocus=true){
   const dialog=el("media-browser");if(dialog.open)dialog.close();
@@ -1251,7 +1274,7 @@ function setupPrivacy(){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
@@ -1294,7 +1317,7 @@ async function select(id,keyboard=false){
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
+  el("copy-status").textContent="";resetSelection();closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
   pushBrowserChatMarker();paintRoomIdentity(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
@@ -1304,7 +1327,7 @@ function back(restoreFocus=false){
   browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
+  el("copy-status").textContent="";resetSelection();closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(focusSearchOnBack){focusSearchOnBack=false;if(phase==="linked")el("search").focus({preventScroll:true});}
   else if(restoreFocus&&phase==="linked"){
@@ -1530,6 +1553,13 @@ el("history-later").addEventListener("click",async()=>{
   finally{if(seq===chatSeq){loadingLater=false;updateJump();}}
 });
 el("jump-unread").addEventListener("click",jumpUnread);
+el("room-name").addEventListener("click",openChatInfo);
+el("room-avatar").addEventListener("click",openChatInfo);
+el("chat-info-close").addEventListener("click",()=>closeChatInfo());
+el("chat-info").addEventListener("cancel",e=>{e.preventDefault();closeChatInfo();});
+el("chat-info").addEventListener("click",e=>{if(e.target===el("chat-info"))closeChatInfo();});
+el("chat-info-search").addEventListener("click",()=>{closeChatInfo(false);openMessageSearch();});
+el("chat-info-media").addEventListener("click",()=>{closeChatInfo(false);openMediaBrowser();});
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
 el("message-query").addEventListener("input",()=>{searchScan=null;searchScanResult="";messageMatch=null;updateMessageSearch(true);});
 el("search-older").addEventListener("click",()=>void searchEarlier());

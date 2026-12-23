@@ -27,8 +27,13 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="4"]').wait_for()
- pg.locator('#chat-media').click()
- assert pg.locator('#media-browser').is_visible()
+ pg.locator('#room-name').click()
+ assert pg.locator('#chat-info').is_visible() and pg.locator('#chat-info-name').inner_text()=='Attachments'
+ assert pg.locator('#chat-info-stats dd').all_inner_texts()==['0','6','1','3','2']
+ pg.locator('#chat-info-search').click();assert pg.locator('#message-search').is_visible() and pg.locator('#chat-info').is_hidden();pg.locator('#message-close').click()
+ pg.locator('#room-avatar').click();assert pg.locator('#chat-info').is_visible()
+ pg.locator('#chat-info-media').click()
+ assert pg.locator('#chat-info').is_hidden() and pg.locator('#media-browser').is_visible()
  assert pg.locator('[data-media-message]').count()==5
  pg.locator('[data-media-filter="audio"]').click();assert pg.locator('[data-media-message="5"]').is_visible() and pg.locator('[data-media-message]').count()==1
  pg.locator('[data-media-filter="video"]').click();assert pg.locator('[data-media-message="6"]').is_visible() and pg.locator('[data-media-message]').count()==1
@@ -61,7 +66,7 @@ with sync_playwright() as p:
  pg.locator('#chat-media').click();pg.locator('[data-media-filter="file"]').click()
  with pg.expect_download() as dl:pg.locator('[data-catalog-action="file"][data-catalog-id="2"]').click()
  assert dl.value.path().read_bytes()==b'%PDF-synthetic' and pg.locator('#media-browser').is_hidden()
- pg.locator('#chat-media').click();pg.evaluate('()=>select("2")')
+ pg.locator('#room-name').click();pg.evaluate('()=>select("2")');assert pg.locator('#chat-info').is_hidden() and pg.locator('#chat-info-name').inner_text()==''
  assert pg.locator('#media-browser').is_hidden() and pg.locator('#media-list li').count()==0
  pg.locator('#chat-media').click();assert pg.get_by_text('В загруженной истории ничего нет.').is_visible()
  assert [path for path in calls if '/file/' in path]==['/api/dialogs/1/file/5','/api/dialogs/1/file/2']
