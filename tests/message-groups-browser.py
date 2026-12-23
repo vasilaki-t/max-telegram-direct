@@ -51,6 +51,17 @@ with sync_playwright() as p:
  assert pg.locator('.unread-divider').count()==1
  assert pg.locator('[data-message-id]').count()==10 and pg.locator('[data-message-menu]').count()==10
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>getComputedStyle(n).marginBottom')=='2px'
+ clock=pg.locator('[data-message-id="1"] .message-clock');assert clock.get_attribute('datetime')=='2026-12-23T10:00:00.000Z'
+ assert '2026' in clock.get_attribute('title') and clock.inner_text()=='15:00'
+ assert pg.locator('[data-message-id="1"]').evaluate('(n)=>getComputedStyle(n,"::after").content')=='none'
+ assert pg.locator('[data-message-id="2"]').evaluate('(n)=>getComputedStyle(n,"::after").content')=='""'
+ assert pg.locator('[data-message-id="7"]').evaluate('(n)=>getComputedStyle(n,"::after").right')=='-6px'
+ for theme in ['light','dark']:
+  pg.evaluate('(t)=>document.documentElement.dataset.theme=t',theme)
+  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>getComputedStyle(n).backgroundColor')==('rgb(255, 255, 255)' if theme=='light' else 'rgb(32, 54, 64)')
+  assert pg.locator('[data-message-id="7"]').evaluate('(n)=>getComputedStyle(n).backgroundColor===getComputedStyle(n,"::after").backgroundColor')
+  assert pg.evaluate('()=>el("timeline").scrollWidth<=el("timeline").clientWidth')
+ pg.evaluate('()=>delete document.documentElement.dataset.theme')
  pg.evaluate('()=>select("-5")');pg.locator('[data-message-id="10"]').wait_for()
  assert pg.locator('[data-message-id="1"] .message-sender').inner_text()=='Same Name'
  assert pg.locator('[data-message-id="2"] .message-sender').count()==0

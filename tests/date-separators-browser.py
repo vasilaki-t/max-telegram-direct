@@ -25,7 +25,7 @@ with sync_playwright() as p:
  pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="6"]').wait_for()
  assert pg.locator('.day-divider').all_inner_texts()==['Вчера','Сегодня']
- assert pg.locator('#messages time').evaluate_all('(xs)=>xs.map(x=>x.dateTime)')==['2026-12-22','2026-12-23']
+ assert pg.locator('#messages .day-divider time').evaluate_all('(xs)=>xs.map(x=>x.dateTime)')==['2026-12-22','2026-12-23']
  pg.locator('#older').click();pg.locator('[data-message-id="1"]').wait_for()
  assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','Вчера','Сегодня']
  assert pg.locator('[data-message-id]').count()==6

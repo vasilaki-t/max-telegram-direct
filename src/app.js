@@ -934,8 +934,9 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     }
     const time=dateKey?dateFormat.format(date):"";
     const meta=node("div",undefined,"message-meta");
-    const stamp=node("small",time);
-    if(attribution&&!showSender)stamp.prepend(node("span",attribution+(time?" · ":""),"sr-only"));
+    const stamp=node("small");
+    if(attribution&&!showSender)stamp.append(node("span",attribution+(time?" · ":""),"sr-only"));
+    if(time&&dateKey){const clock=node("time",time,"message-clock");clock.dateTime=date.toISOString();clock.title=dayFormat.format(date)+" "+dateFormat.format(date);stamp.append(clock);}
     meta.append(stamp);
     if(m.text||m.media?.image_id||m.media?.download){
       const menu=node("button","⋯","quiet message-copy");menu.type="button";menu.dataset.messageMenu=String(m.id);
