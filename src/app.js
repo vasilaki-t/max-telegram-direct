@@ -688,6 +688,8 @@ function renderDialogs(){
     (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
   show("dialog-search-count",!!term);el("dialog-search-count").textContent="Найдено чатов: "+list.length+(includePreview?" · имя и последнее сообщение":" · имя");
   const favoriteFirst=el("favorite-first").checked;
+  const selectedOptions=Number(includePreview)+Number(favoriteFirst);
+  el("list-options").textContent="Настройки"+(selectedOptions?" ("+selectedOptions+")":"");
   if(favoriteFirst&&dialogFilter==="all")list.sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
   const key=JSON.stringify([term,includePreview,favoriteFirst,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
   if(key===dialogRenderKey)return;
@@ -1217,7 +1219,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;composerState();renderDialogs();}
+function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -1405,6 +1407,10 @@ el("dialogs").addEventListener("keydown",e=>{
   else if(e.key==="End"){e.preventDefault();focusDialog(list.at(-1));}
   else if(e.key==="Escape"){e.preventDefault();el("search").focus();}
 });
+el("list-options").addEventListener("click",()=>{
+  const open=el("list-option-panel").hidden;show("list-option-panel",open);el("list-options").setAttribute("aria-expanded",String(open));
+});
+el("list-option-panel").addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.isComposing){e.preventDefault();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");el("list-options").focus();}});
 el("search").addEventListener("input",renderDialogs);el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);
 el("search").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;

@@ -23,10 +23,11 @@ with sync_playwright() as p:
  pg.locator('[data-peer="1"]').wait_for(state='visible')
  pg.locator('[data-favorite="2"]').click();assert pg.locator('[data-favorite="2"]').get_attribute('aria-pressed')=='true'
  assert pg.evaluate('()=>peer===""&&localStorage.length===0')
- pg.locator('#favorite-first').check();assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='2'
+ assert pg.locator('#list-option-panel').is_hidden();pg.locator('#list-options').click();pg.locator('#favorite-first').check();assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='2'
  pg.evaluate('()=>listDialogs()');assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='2'
  pg.locator('#favorite-first').uncheck();assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='1'
- pg.locator('#favorite-first').check()
+ pg.locator('#favorite-first').check();assert pg.locator('#list-options').inner_text()=='Настройки (1)'
+ pg.locator('#favorite-first').press('Escape');assert pg.locator('#list-option-panel').is_hidden() and pg.locator('#list-options').get_attribute('aria-expanded')=='false'
  pg.locator('[data-filter="favorite"]').click();assert pg.locator('[data-peer="1"]').count()==0 and pg.locator('[data-peer="2"]').is_visible()
  pg.locator('#search').fill('Alpha');assert pg.get_by_text('Ничего не найдено').is_visible()
  pg.locator('#search').fill('');pg.locator('[data-favorite="2"]').click();assert pg.get_by_text('Нет избранных чатов.',exact=False).is_visible()

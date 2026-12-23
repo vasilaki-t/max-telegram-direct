@@ -29,10 +29,10 @@ with sync_playwright() as p:
  assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='84' and pg.evaluate('()=>el("dialogs").scrollTop')==0
  pg.locator('#search').fill('иванов   семен');assert pg.locator('[data-peer]').count()==1 and pg.locator('[data-peer="12"]').is_visible()
  pg.locator('#search').fill('смета январь');assert pg.locator('[data-peer]').count()==0
- pg.locator('#search-preview').check();assert pg.locator('[data-peer="12"]').is_visible() and pg.locator('#dialog-search-count').inner_text()=='Найдено чатов: 1 · имя и последнее сообщение'
+ assert pg.locator('#list-option-panel').is_hidden();pg.locator('#list-options').click();pg.locator('#search-preview').check();assert pg.locator('[data-peer="12"]').is_visible() and pg.locator('#dialog-search-count').inner_text()=='Найдено чатов: 1 · имя и последнее сообщение'
  assert pg.locator('[data-peer="12"] .dialog-preview').inner_text()=='Последнее: Смета янвАрь'
  pg.locator('#search').fill('иванов смета');assert pg.locator('[data-peer="12"]').is_visible()
- pg.locator('#search-preview').uncheck();assert pg.locator('[data-peer]').count()==0
+ pg.locator('#search-preview').uncheck();pg.locator('#list-options').click();assert pg.locator('[data-peer]').count()==0
  pg.locator('#search').fill('елка');assert pg.locator('[data-peer="13"]').is_visible()
  pg.locator('#search').fill('');assert pg.evaluate('()=>el("dialogs").scrollTop')==0
  pg.locator('[data-peer="84"]').focus();state['ids'].remove(84);pg.evaluate('()=>listDialogs()');assert pg.evaluate('()=>document.activeElement.id')=='search'
