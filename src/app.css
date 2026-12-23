@@ -109,3 +109,5 @@
 #audio-viewer:has(#video-player:not([hidden])){width:min(94vw,760px);max-height:94dvh}#video-player{width:100%;max-height:58dvh;display:block;background:#000;border-radius:8px;margin:8px 0}
 
 #media-query{width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--paper);margin-bottom:6px}#media-count{display:block}#media-list{max-height:max(85px,min(48dvh,calc(85dvh - 195px)))}
+
+#playback-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin:8px 0}#playback-tools label{display:flex;align-items:center;gap:5px;font-size:.85rem}#media-rate{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:7px;min-height:38px;padding:3px 6px}#playback-tools button{min-height:38px}

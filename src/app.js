@@ -552,10 +552,21 @@ async function genericMediaMime(blob,name){
   if(tag(0,3)==="ID3"||bytes[0]===255&&(bytes[1]&224)===224)return "audio/mpeg";
   return "";
 }
+function activeMediaPlayer(){return audioUrl?[el("audio-player"),el("video-player")].find(p=>!p.hidden):null;}
+function updateMediaControls(){
+  const p=activeMediaPlayer(),seekable=!!p&&Number.isFinite(p.duration)&&p.duration>0;
+  el("media-back").disabled=!seekable;el("media-forward").disabled=!seekable;
+  el("media-rate").disabled=!p;
+  if(p&&["1","1.25","1.5","2"].includes(String(p.playbackRate)))el("media-rate").value=String(p.playbackRate);
+}
+function seekMedia(delta){
+  const p=activeMediaPlayer();if(!p||!Number.isFinite(p.duration)||p.duration<=0)return;
+  p.currentTime=Math.max(0,Math.min(p.duration,p.currentTime+delta));
+}
 function closeAudioViewer(restoreFocus=true){
   const id=audioMid;audioMid="";
-  for(const player of [el("audio-player"),el("video-player")]){player.pause();player.removeAttribute("src");player.load();player.hidden=true;}
-  if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl="";
+  for(const player of [el("audio-player"),el("video-player")]){player.pause();player.removeAttribute("src");player.load();player.playbackRate=1;player.hidden=true;}
+  if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl="";el("media-rate").value="1";updateMediaControls();
   const dialog=el("audio-viewer");if(dialog.open)dialog.close();
   el("audio-name").textContent="";el("audio-status").textContent="Нажмите воспроизведение.";
   if(restoreFocus&&id)[...el("messages").querySelectorAll("[data-audio],[data-video],[data-media-preview]")].find(b=>(b.dataset.audio||b.dataset.video||b.dataset.mediaPreview)===id)?.focus({preventScroll:true});
@@ -564,7 +575,7 @@ function openAudioViewer(blob,mime,name,id){
   closeAudioViewer(false);audioUrl=URL.createObjectURL(new Blob([blob],{type:mime}));audioMid=id;
   const video=mime.startsWith("video/"),player=el(video?"video-player":"audio-player");
   el("audio-viewer-title").textContent=video?"Видео":"Аудио";el("audio-close").setAttribute("aria-label",video?"Закрыть видео":"Закрыть аудио");
-  el("audio-name").textContent=name;player.hidden=false;player.src=audioUrl;
+  el("audio-name").textContent=name;player.hidden=false;player.src=audioUrl;player.playbackRate=1;updateMediaControls();
   el("audio-viewer").showModal();el("audio-close").focus();
 }
 async function boundedFile(response,task){
@@ -1344,6 +1355,10 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"){e.preventDefault();stepPhotoViewer(-1);}
   if(e.key==="ArrowRight"){e.preventDefault();stepPhotoViewer(1);}
 });
+el("media-back").addEventListener("click",()=>seekMedia(-10));
+el("media-forward").addEventListener("click",()=>seekMedia(10));
+el("media-rate").addEventListener("change",()=>{const p=activeMediaPlayer(),v=el("media-rate").value;if(p&&["1","1.25","1.5","2"].includes(v))p.playbackRate=Number(v);});
+for(const id of ["audio-player","video-player"])for(const event of ["loadedmetadata","durationchange","ratechange","emptied"])el(id).addEventListener(event,updateMediaControls);
 el("audio-close").addEventListener("click",()=>closeAudioViewer());
 el("audio-viewer").addEventListener("cancel",e=>{e.preventDefault();closeAudioViewer();});
 el("audio-viewer").addEventListener("click",e=>{if(e.target===el("audio-viewer"))closeAudioViewer();});
