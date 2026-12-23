@@ -2,6 +2,7 @@
 const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
+let standaloneEnabled=false;
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
@@ -45,7 +46,13 @@ function showMaxLaunch(){
   show("workspace",false);show("sync-bar",false);show("gate",true);show("link",false);show("retry-load",false);
   if(el("direct-load"))show("direct-load",false);
   el("gate-title").textContent="Вход в Telegram";
-  el("gate-copy").textContent="Можно воспользоваться веб-версией MAX в браузере или приложением MAX. Для доступа к личным чатам требуется подтверждённый сеанс.";
+  el("gate-copy").textContent="Откройте Telegram напрямую или используйте MAX.";
+  const direct=el("open-browser-client");
+  const available=standaloneEnabled&&apiOrigin!==location.origin;
+  if(available)direct.href=new URL("/",apiOrigin).href;else direct.removeAttribute("href");
+  show("open-browser-client",available);
+  el("standalone-status").textContent=available?"Вход в отдельный клиент на приватном сервере, без MAX.":"Отдельный вход без MAX ещё не включён на сервере.";
+  show("standalone-status",true);
   show("open-in-max",true);show("open-web-max",true);show("browser-entry-help",true);
   return true;
 }
@@ -463,11 +470,11 @@ async function boot(){
   if(booting)return;booting=true;
   try{
   notice();show("retry-load",false);if(el("direct-load"))show("direct-load",false);el("link").disabled=true;
-  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);
+  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);show("open-browser-client",false);show("standalone-status",false);
   const init=launchData();
   try{
     await configureApi();
-    demo=(await api("mode")).demo;
+    const mode=await api("mode");demo=mode.demo;standaloneEnabled=mode.browser_login===true;
     if(access){await api("web/session");}
     else if(!demo&&!init){
       if(apiOrigin!==location.origin){showMaxLaunch();return;}
