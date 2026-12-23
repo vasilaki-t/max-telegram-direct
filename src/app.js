@@ -3,6 +3,7 @@ const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
 let standaloneEnabled=false,browserMode=false,browserSession=false;
+let uiTheme="auto";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
@@ -26,6 +27,26 @@ function calendarLabel(d,now){
   return localDay(d)===localDay(yesterday)?"Вчера":dayFormat.format(d);
 }
 const show=(id,on)=>{el(id).hidden=!on;};
+const themeMedia=window.matchMedia?.("(prefers-color-scheme: dark)");
+function applyTheme(next,save=false){
+  uiTheme=["auto","light","dark"].includes(next)?next:"auto";
+  if(uiTheme==="auto")delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme=uiTheme;
+  const dark=uiTheme==="dark"||(uiTheme==="auto"&&themeMedia?.matches);
+  const label={auto:"системная",light:"светлая",dark:"тёмная"}[uiTheme];
+  const button=el("theme-toggle");
+  button.textContent={auto:"◐",light:"☀",dark:"☾"}[uiTheme];
+  button.title="Тема: "+label+". Нажмите для переключения";
+  button.setAttribute("aria-label",button.title);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content",dark?"#182832":"#0a6297");
+  if(save)try{localStorage.setItem("max-ui-theme",uiTheme);}catch{}
+}
+function setupTheme(){
+  let saved="auto";try{saved=localStorage.getItem("max-ui-theme")||"auto";}catch{}
+  applyTheme(saved);
+  el("theme-toggle").addEventListener("click",()=>applyTheme({auto:"light",light:"dark",dark:"auto"}[uiTheme],true));
+  themeMedia?.addEventListener?.("change",()=>{if(uiTheme==="auto")applyTheme("auto");});
+}
 function notice(text=""){el("banner-text").textContent=text;show("banner",!!text);}
 function apiUrl(path){return apiOrigin+"/api/"+path;}
 function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit";}
@@ -1013,4 +1034,4 @@ setInterval(async()=>{
   catch(e){if(epoch===sessionEpoch)handle(e);}
   finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
 },4000);
-fitViewport();void boot();
+setupTheme();fitViewport();void boot();
