@@ -11,6 +11,7 @@ const dateFormat=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit
 const show=(id,on)=>{el(id).hidden=!on;};
 function notice(text=""){el("banner").textContent=text;show("banner",!!text);}
 function apiUrl(path){return apiOrigin+"/api/"+path;}
+function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit";}
 function timeoutSignal(ms){
   if(typeof AbortSignal.timeout==="function")return AbortSignal.timeout(ms);
   const controller=new AbortController();setTimeout(()=>controller.abort(),ms);return controller.signal;
@@ -31,7 +32,7 @@ async function api(path,method="GET",data){
   if(access)hdr.Authorization="Bearer "+access;
   if(method==="POST")hdr["Content-Type"]="application/json";
   let r;
-  try{r=await fetch(apiUrl(path),{method,headers:hdr,credentials:"include",cache:"no-store",signal:timeoutSignal(28000),...(method==="POST"?{body:JSON.stringify(data??{})}:{})});}
+  try{r=await fetch(apiUrl(path),{method,headers:hdr,credentials:apiCredentials(),cache:"no-store",signal:timeoutSignal(28000),...(method==="POST"?{body:JSON.stringify(data??{})}:{})});}
   catch{throw new Error("Не удалось связаться с сервером Telegram. Попробуйте ещё раз.");}
   if(!r.ok){
     let msg="Не удалось выполнить запрос.";
@@ -118,7 +119,7 @@ async function processPictures(){
       const timer=setTimeout(()=>controller.abort(),25000);
       try{
         const headers=access?{Authorization:"Bearer "+access}:{};
-        const r=await fetch(apiUrl(job.path),{headers,credentials:"include",cache:"no-store",signal:controller.signal});
+        const r=await fetch(apiUrl(job.path),{headers,credentials:apiCredentials(),cache:"no-store",signal:controller.signal});
         if(epoch!==pictureEpoch)continue;
         if(r.status===429){
           pictureBlockedUntil=Date.now()+Math.max(5,Number(r.headers.get("Retry-After"))||60)*1000;
@@ -342,7 +343,7 @@ el("messages").addEventListener("click",async(e)=>{
   b.disabled=true;
   try{
     const headers=access?{Authorization:"Bearer "+access}:{};
-    const r=await fetch(apiUrl(route(peer)+"/file/"+b.dataset.file),{headers,credentials:"include",signal:timeoutSignal(25000)});
+    const r=await fetch(apiUrl(route(peer)+"/file/"+b.dataset.file),{headers,credentials:apiCredentials(),signal:timeoutSignal(25000)});
     if(!r.ok)throw new Error("Не удалось скачать вложение.");
     const blob=await r.blob(), url=URL.createObjectURL(blob), a=node("a");
     a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([A-Za-z0-9._-]+)"/)?.[1]||"telegram.bin";
