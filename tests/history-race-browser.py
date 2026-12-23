@@ -41,8 +41,8 @@ with sync_playwright() as p:
  pg.evaluate("""()=>waiting[2].resolve({messages:Array.from({length:240},(_,i)=>({id:100+i,text:'Page '+i,at:'2026-12-23T11:00:00Z'})),older:true})""")
  pg.evaluate('()=>capHistory')
  assert pg.locator('#messages [data-message-id]').count()==240
- assert pg.locator('#older').is_hidden()
- assert pg.locator('#history-limit').is_visible()
+ assert pg.locator('#older').is_visible()
+ assert pg.locator('#history-limit').is_hidden()
  pg.evaluate('()=>{window.cancelledHistory=history("latest");window.queuedHistory=history("latest")}')
  pg.wait_for_function('()=>calls===4')
  if w<500: pg.locator('#back').click()
