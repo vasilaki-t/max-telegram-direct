@@ -91,3 +91,7 @@
 }
 
 #theme-toggle{min-width:34px;min-height:34px;padding:3px 7px;flex:none;font-size:1rem;line-height:1}#theme-toggle:focus-visible{outline-offset:1px}
+
+:root{--chat-font:1rem}:root[data-text-size=large]{--chat-font:1.15rem}:root[data-text-size=larger]{--chat-font:1.3rem}
+.message-text,#write{font-size:var(--chat-font);line-height:1.45}#text-size{min-width:34px;min-height:34px;padding:3px 5px;flex:none;font-size:.88rem;font-weight:650;line-height:1}
+@media(max-width:640px){.top .brand strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.top .brand>div{min-width:0}.top-actions{flex:none}.top .brand{flex:1}}

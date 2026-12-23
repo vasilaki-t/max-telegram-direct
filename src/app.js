@@ -3,7 +3,7 @@ const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
 let standaloneEnabled=false,browserMode=false,browserSession=false;
-let uiTheme="auto";
+let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
@@ -46,6 +46,28 @@ function setupTheme(){
   applyTheme(saved);
   el("theme-toggle").addEventListener("click",()=>applyTheme({auto:"light",light:"dark",dark:"auto"}[uiTheme],true));
   themeMedia?.addEventListener?.("change",()=>{if(uiTheme==="auto")applyTheme("auto");});
+}
+function applyTextSize(next,save=false){
+  const rail=el("timeline"),bottom=!!peer&&nearLatest();
+  const top=rail.getBoundingClientRect().top;
+  const anchor=peer&&!bottom?[...el("messages").children].find(n=>n.getBoundingClientRect().bottom>top):null;
+  const offset=anchor?anchor.getBoundingClientRect().top-top:0;
+  textSize=["normal","large","larger"].includes(next)?next:"normal";
+  if(textSize==="normal")delete document.documentElement.dataset.textSize;
+  else document.documentElement.dataset.textSize=textSize;
+  const button=el("text-size"),label={normal:"обычный",large:"крупный",larger:"очень крупный"}[textSize];
+  button.textContent={normal:"Аа",large:"А+",larger:"А++"}[textSize];
+  button.title="Размер текста: "+label+". Нажмите для переключения";
+  button.setAttribute("aria-label",button.title);
+  sizeComposer();
+  if(bottom)rail.scrollTop=rail.scrollHeight;
+  else if(anchor)rail.scrollTop+=anchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-offset;
+  if(save)try{localStorage.setItem("max-ui-text-size",textSize);}catch{}
+}
+function setupTextSize(){
+  let saved="normal";try{saved=localStorage.getItem("max-ui-text-size")||"normal";}catch{}
+  applyTextSize(saved);
+  el("text-size").addEventListener("click",()=>applyTextSize({normal:"large",large:"larger",larger:"normal"}[textSize],true));
 }
 function notice(text=""){el("banner-text").textContent=text;show("banner",!!text);}
 function apiUrl(path){return apiOrigin+"/api/"+path;}
@@ -1034,4 +1056,4 @@ setInterval(async()=>{
   catch(e){if(epoch===sessionEpoch)handle(e);}
   finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
 },4000);
-setupTheme();fitViewport();void boot();
+setupTheme();setupTextSize();fitViewport();void boot();
