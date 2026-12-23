@@ -1086,6 +1086,15 @@ async function readHistory(kind,seq,id){
   renderMessages({anchor:kind==="older",forceBottom:kind==="open"||kind==="return"});
   if(kind==="open")restoreReadingPosition(id);
 }
+let privacyAuto=false;
+function setupPrivacy(){
+  try{privacyAuto=localStorage.getItem("max-ui-privacy-auto")==="1";}catch{}
+  el("privacy-auto").checked=privacyAuto;
+  el("privacy-auto").addEventListener("change",()=>{
+    privacyAuto=el("privacy-auto").checked;
+    try{if(privacyAuto)localStorage.setItem("max-ui-privacy-auto","1");else localStorage.removeItem("max-ui-privacy-auto");}catch{}
+  });
+}
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
   closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
@@ -1446,7 +1455,7 @@ el("text-copy").addEventListener("click",()=>void copyTextFile());
 el("hide-screen").addEventListener("click",hideScreen);
 el("show-screen").addEventListener("click",showScreen);
 el("privacy-cover").addEventListener("cancel",e=>{e.preventDefault();});
-el("privacy-cover").addEventListener("close",()=>document.body.classList.remove("privacy-hidden"));
+el("privacy-cover").addEventListener("close",()=>{if(!el("privacy-cover").open)document.body.classList.remove("privacy-hidden");});
 el("text-viewer-close").addEventListener("click",()=>closeTextViewer());
 el("text-viewer").addEventListener("cancel",e=>{e.preventDefault();closeTextViewer();});
 el("text-viewer").addEventListener("click",e=>{if(e.target===el("text-viewer"))closeTextViewer();});
@@ -1488,7 +1497,7 @@ el("download-cancel").addEventListener("click",()=>cancelDownload("Загруз�
 el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
 window.addEventListener("offline",paintSync);
 window.addEventListener("online",()=>{paintSync();if(phase==="linked"){void refreshLinked(true);void processPictures();}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(phase==="qr")paintQrClock();if(phase==="linked")void refreshLinked(true);}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(privacyAuto&&phase==="linked")hideScreen();return;}if(!document.hidden){if(phase==="qr")paintQrClock();if(phase==="linked")void refreshLinked(true);}});
 setInterval(async()=>{
   if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}
   if(!booted||busy||bg||document.hidden||Date.now()<blockedUntil||navigator.onLine===false)return;
@@ -1497,4 +1506,4 @@ setInterval(async()=>{
   catch(e){if(epoch===sessionEpoch)handle(e);}
   finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
 },4000);
-setupTheme();setupTextSize();fitViewport();void boot();
+setupTheme();setupTextSize();setupPrivacy();fitViewport();void boot();

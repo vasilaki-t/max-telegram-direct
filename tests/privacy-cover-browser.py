@@ -28,12 +28,22 @@ with sync_playwright() as p:
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="4"]').wait_for()
  pg.locator('#write').fill('draft private')
+ pg.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
+ assert pg.locator('#privacy-cover').is_hidden()
+ pg.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));}""")
  pg.locator('#chat-tools').click();pg.locator('#hide-screen').click()
  assert pg.locator('#privacy-cover').is_visible() and not pg.locator('#app').is_visible()
  assert pg.evaluate('()=>document.activeElement.id')=='show-screen'
  assert pg.locator('#privacy-cover').bounding_box()['width']>=w-1
  pg.keyboard.press('Escape');assert pg.locator('#privacy-cover').is_visible()
+ pg.locator('#privacy-auto').check();assert pg.evaluate('()=>localStorage.getItem("max-ui-privacy-auto")')=='1'
  pg.locator('#show-screen').click();assert pg.locator('#privacy-cover').is_hidden() and pg.locator('#app').is_visible()
+ pg.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
+ assert pg.locator('#privacy-cover').is_visible() and not pg.locator('#app').is_visible()
+ pg.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));}""")
+ assert pg.locator('#privacy-cover').is_visible()
+ pg.locator('#privacy-auto').uncheck();assert pg.evaluate('()=>localStorage.getItem("max-ui-privacy-auto")') is None
+ pg.locator('#show-screen').click()
  assert pg.locator('#write').input_value()=='draft private'
  assert pg.locator('[data-message-id="4"]').is_visible()
  pg.locator('#hide-screen').click();pg.evaluate('()=>clearLinkedData()')
