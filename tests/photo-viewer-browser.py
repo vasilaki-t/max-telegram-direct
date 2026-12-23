@@ -30,6 +30,10 @@ with sync_playwright() as p:
   pg.locator('.photo-preview').nth(i).scroll_into_view_if_needed();pg.wait_for_function('(i)=>!document.querySelectorAll(".photo-preview")[i].disabled',arg=i)
  pg.locator('#chat-media').click();pg.locator('[data-media-filter="photo"]').click()
  assert pg.locator('[data-catalog-action="photo"]').count()==2
+ assert pg.locator('#media-list.photo-grid .catalog-photo img').count()==2
+ pg.wait_for_function('()=>[...document.querySelectorAll("#media-list .catalog-photo img")].every(n=>n.naturalWidth===40)')
+ assert pg.locator('#media-list .catalog-photo img').first.get_attribute('src').startswith('blob:')
+ assert len([r for r in requests if '/photo/' in r[1]])==2
  pg.locator('[data-catalog-action="photo"][data-catalog-id="1"]').click()
  assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('#photo-viewer').is_visible()

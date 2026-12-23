@@ -54,7 +54,7 @@ with sync_playwright() as p:
  with pg.expect_popup() as popup:links.nth(0).click()
  popup.value.wait_for_load_state();assert popup.value.url=='https://safe.example/path'
  popup.value.close();assert pg.locator('#media-browser').is_visible()
- pg.locator('[data-media-filter="photo"]').click();assert pg.locator('[data-media-message="1"]').is_visible();assert pg.locator('[data-catalog-action="photo"]').count()==0
+ pg.locator('[data-media-filter="photo"]').click();assert pg.locator('[data-media-message="1"]').is_visible();assert pg.locator('[data-catalog-action="photo"]').count()==0;assert pg.locator('.catalog-photo-fallback').is_visible() and pg.locator('.catalog-photo img').count()==0
  pg.locator('[data-media-message="1"]').click();assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')
  assert pg.locator('#media-list li').count()==0 and pg.locator('#media-query').input_value()==''

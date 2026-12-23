@@ -1043,16 +1043,26 @@ function paintMediaBrowser(){
   }
   el("media-count").textContent=matches.length+" · только в загруженной истории";
   const root=el("media-list"),focused=document.activeElement?.dataset?.mediaMessage,activeAction=document.activeElement?.dataset?.catalogAction,activeId=document.activeElement?.dataset?.catalogId,activeLink=document.activeElement?.dataset?.catalogLink;root.replaceChildren();
+  root.classList.toggle("photo-grid",mediaFilter==="photo");
   for(const item of matches){
     const li=node("li"),b=node("button",undefined,"quiet");
     b.type="button";b.dataset.mediaMessage=item.id;
     const type=item.categories.map(x=>({photo:"Фото",file:"Вложение",link:"Ссылка",audio:"Аудио",video:"Видео"})[x]).join(" · ");
+    if(mediaFilter==="photo"&&!item.photoKey){
+      const preview=node("span",undefined,"catalog-photo");
+      preview.append(node("span","Фото ещё не загружено","catalog-photo-fallback"));b.append(preview);
+    }
     b.append(node("strong",item.label||type),node("small",[type,item.day].filter(Boolean).join(" · ")));
     li.append(b);
     if(item.photoKey){
       const actions=node("div",undefined,"catalog-actions"),photo=node("button","▣ Открыть фото","quiet");
       photo.type="button";photo.dataset.catalogAction="photo";photo.dataset.catalogId=item.id;
-      photo.setAttribute("aria-label","Открыть фото "+item.label);actions.append(photo);li.append(actions);
+      photo.setAttribute("aria-label","Открыть фото "+item.label);actions.append(photo);
+      if(mediaFilter==="photo"){
+        const url=pictureCache.get(item.photoKey);
+        if(url){const img=node("img");img.src=url;img.alt="";img.loading="lazy";img.decoding="async";photo.replaceChildren(img);photo.classList.add("catalog-photo");}
+        b.setAttribute("aria-label","К сообщению: "+item.label);li.prepend(actions);
+      }else li.append(actions);
     }
     if(item.download){
       const actions=node("div",undefined,"catalog-actions");
@@ -1134,7 +1144,7 @@ function openChatInfo(){
 }
 function closeMediaBrowser(restoreFocus=true){
   const dialog=el("media-browser");if(dialog.open)dialog.close();
-  el("media-list").replaceChildren();el("media-count").textContent="Только загруженная история.";
+  el("media-list").replaceChildren();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";
   mediaFilter="all";mediaRenderKey="";el("media-query").value="";
   if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
 }
