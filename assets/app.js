@@ -2,7 +2,7 @@
 const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
-let apiOrigin=location.origin;
+let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 const drafts=new Map(), pending=new Map();
 const pictureCache=new Map(), pictureJobs=new Map();
@@ -12,6 +12,12 @@ const show=(id,on)=>{el(id).hidden=!on;};
 function notice(text=""){el("banner").textContent=text;show("banner",!!text);}
 function apiUrl(path){return apiOrigin+"/api/"+path;}
 function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit";}
+function staleRequest(){const e=new Error("Запрос относится к закрытому сеансу.");e.stale=true;return e;}
+function checkSession(epoch,origin){if(epoch!==sessionEpoch||origin!==apiOrigin)throw staleRequest();}
+function invalidateAuth(){
+  sessionEpoch++;access="";accessOrigin="";booted=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
+  reset();gate({phase:"idle"});
+}
 function launchData(){
   const bridge=globalThis.WebApp?.initData;
   if(typeof bridge==="string"&&bridge)return bridge;
@@ -50,26 +56,36 @@ async function configureApi(){
   const config=await response.json(), candidate=new URL(config.apiOrigin);
   if(candidate.protocol!=="https:"||!candidate.hostname.endsWith(".trycloudflare.com")||candidate.origin!==config.apiOrigin)
     throw new Error("Не удалось проверить адрес сервера Telegram.");
+  if(access&&accessOrigin!==candidate.origin)invalidateAuth();
   apiOrigin=candidate.origin;
 }
 async function api(path,method="GET",data){
+  const epoch=sessionEpoch,origin=apiOrigin;
   const hdr={Accept:"application/json"};
-  if(access)hdr.Authorization="Bearer "+access;
+  if(access){if(accessOrigin!==origin)throw staleRequest();hdr.Authorization="Bearer "+access;}
   if(method==="POST")hdr["Content-Type"]="application/json";
   let r;
   try{r=await fetch(apiUrl(path),{method,headers:hdr,credentials:apiCredentials(),cache:"no-store",signal:timeoutSignal(28000),...(method==="POST"?{body:JSON.stringify(data??{})}:{})});}
-  catch{throw new Error("Не удалось связаться с сервером Telegram. Попробуйте ещё раз.");}
+  catch{checkSession(epoch,origin);throw new Error("Не удалось связаться с сервером Telegram. Попробуйте ещё раз.");}
+  checkSession(epoch,origin);
   if(!r.ok){
     let msg="Не удалось выполнить запрос.";
     try{msg=(await r.json()).detail??msg;}catch{}
+    checkSession(epoch,origin);
     const retry=r.headers.get("Retry-After");
     const e=new Error(typeof msg==="string"?msg:"Проверьте данные запроса.");
     e.status=r.status;e.retry=Number(retry)||0;throw e;
   }
-  return r.json();
+  const result=await r.json();checkSession(epoch,origin);return result;
 }
 function handle(e){
-  if(e.status===401 && booted){booted=false;access="";reset();gate({phase:"idle"});el("link").disabled=true;}
+  if(e.stale)return;
+  if(e.status===401 && booted){
+    invalidateAuth();el("link").disabled=true;
+    if(launchData()){show("retry-load",true);el("link").textContent="Сеанс истёк";}
+    else showMaxLaunch();
+    notice("Сеанс истёк. Откройте приложение заново из MAX или повторите вход.");return;
+  }
   if(e.status===429 && e.retry)blockedUntil=Date.now()+e.retry*1000;
   notice(e.message);
 }
@@ -143,7 +159,7 @@ async function processPictures(){
       const epoch=pictureEpoch,controller=new AbortController();pictureController=controller;
       const timer=setTimeout(()=>controller.abort(),25000);
       try{
-        const headers=access?{Authorization:"Bearer "+access}:{};
+        const headers=access&&accessOrigin===apiOrigin?{Authorization:"Bearer "+access}:{};
         const r=await fetch(apiUrl(job.path),{headers,credentials:apiCredentials(),cache:"no-store",signal:controller.signal});
         if(epoch!==pictureEpoch)continue;
         if(r.status===429){
@@ -267,7 +283,7 @@ function back(){
   peer="";chatSeq++;rows=[];older=false;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);renderMessages();renderDialogs();
 }
-function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("search").value="";renderDialogs();}
+function reset(){dialogs=[];back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";renderDialogs();}
 async function showNotifications(){
   if(demo||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -281,6 +297,8 @@ async function refreshState(){
   if(state.phase==="linked"&&before!=="linked"){await listDialogs();await showNotifications();}
 }
 async function boot(){
+  if(booting)return;booting=true;
+  try{
   notice();show("retry-load",false);if(el("direct-load"))show("direct-load",false);el("link").disabled=true;
   if(el("open-in-max"))show("open-in-max",false);
   const init=launchData();
@@ -292,25 +310,30 @@ async function boot(){
     else if(!demo&&!init){
       try{await api("web/session");}catch(e){gate({phase:"idle"});el("gate-copy").textContent="Откройте приложение из подключённого бота MAX.";throw e;}
     }else{
-      const auth=await api("auth","POST",{init_data:demo?"":init});access=auth.access;
+      const auth=await api("auth","POST",{init_data:demo?"":init});
+      if(typeof auth.access!=="string"||!auth.access)throw new Error("Сервер не выдал сеанс.");
+      access=auth.access;accessOrigin=apiOrigin;
     }
     if(init && location.hash)try{historyReplace();}catch{}
     booted=true;el("subtitle").textContent=demo?"Демо · без реальных сообщений":"Ваши чаты · приватный пилот";
     await refreshState();
   }catch(e){
-    if(e.status===401)access="";
+    if(e.stale)return;
+    if(e.status===401)invalidateAuth();
     booted=false;el("link").disabled=true;el("link").textContent="Вход недоступен";
     show("retry-load",true);
     if(el("direct-load"))show("direct-load",apiOrigin!==location.origin&&!access);
     handle(e);
   }
+  }finally{booting=false;}
 }
 function historyReplace(){globalThis.history.replaceState(null,"",location.pathname+location.search);}
 el("retry-load").addEventListener("click",()=>void boot());
 el("direct-load")?.addEventListener("click",()=>{
   if(apiOrigin===location.origin)return;
-  const launch=new URLSearchParams(location.hash.slice(1));
-  if(!launch.get("WebAppData")){const data=launchData();if(data)launch.set("WebAppData",data);}
+  if(access)return;
+  const data=launchData(),launch=new URLSearchParams();
+  if(data)launch.set("WebAppData",data);
   if(!launch.get("WebAppData")){notice("Закройте приложение и откройте его заново из MAX.");return;}
   const target=new URL(apiOrigin);target.hash=launch.toString();location.replace(target.href);
 });
@@ -344,7 +367,7 @@ el("notify").addEventListener("click",async()=>{
 el("unlink").addEventListener("click",async()=>{
   if(busy||!confirm("Отозвать Telegram-сеанс этого мини-аппа? Остальные устройства сохранятся."))return;
   busy=true;
-  try{gate(await api("telegram/logout","POST"));booted=false;access="";reset();el("link").disabled=true;notice("Сеанс отключён. Для входа снова откройте мини‑апп из MAX.");}
+  try{await api("telegram/logout","POST");invalidateAuth();el("link").disabled=true;notice("Сеанс отключён. Для входа снова откройте мини‑апп из MAX.");}
   catch(e){handle(e);}finally{busy=false;}
 });
 el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer);});
@@ -374,11 +397,13 @@ el("composer").addEventListener("submit",async e=>{
 el("messages").addEventListener("click",async(e)=>{
   const b=e.target.closest("[data-file]");if(!b||!peer||b.disabled)return;
   b.disabled=true;
+  const epoch=sessionEpoch,origin=apiOrigin,selected=peer;
   try{
-    const headers=access?{Authorization:"Bearer "+access}:{};
+    const headers=access&&accessOrigin===apiOrigin?{Authorization:"Bearer "+access}:{};
     const r=await fetch(apiUrl(route(peer)+"/file/"+b.dataset.file),{headers,credentials:apiCredentials(),signal:timeoutSignal(25000)});
-    if(!r.ok)throw new Error("Не удалось скачать вложение.");
-    const blob=await r.blob(), url=URL.createObjectURL(blob), a=node("a");
+    checkSession(epoch,origin);if(!r.ok)throw new Error("Не удалось скачать вложение.");
+    const blob=await r.blob();checkSession(epoch,origin);if(peer!==selected)throw staleRequest();
+    const url=URL.createObjectURL(blob), a=node("a");
     a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([A-Za-z0-9._-]+)"/)?.[1]||"telegram.bin";
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
   }catch(err){handle(err);}finally{b.disabled=false;}
