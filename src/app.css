@@ -142,3 +142,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 .list-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:5px}.list-heading h1{margin:0;min-width:0}.list-heading #list-options{min-height:27px;padding:2px 7px;font-size:.75rem;flex:none}#list-option-panel{border-bottom:1px solid var(--line);padding-bottom:5px}
 
 .message-search-hit{background:#ffd75e;color:#292000;border-radius:2px}
+
+#photo-stage:not(.zoomed){touch-action:pan-y pinch-zoom}#photo-viewer-image{user-select:none;-webkit-user-drag:none}

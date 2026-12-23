@@ -33,8 +33,26 @@ with sync_playwright() as p:
  pg.wait_for_function('()=>document.querySelector("#photo-viewer-image").naturalWidth===40')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  assert pg.locator('#photo-viewer-prev').is_disabled()
+ def swipe(dx,dy=0,secondary=False):
+  pg.evaluate("""([dx,dy,secondary])=>{const e=el("photo-stage"),fire=(type,id,x,y,primary=true)=>e.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:"touch",isPrimary:primary,clientX:x,clientY:y,bubbles:true}));fire("pointerdown",1,150,150);if(secondary)fire("pointerdown",2,155,155,false);fire("pointerup",1,150+dx,150+dy);}""",[dx,dy,secondary])
+ swipe(-90,5);assert pg.locator('#photo-viewer-count').inner_text().startswith('2 из 2')
+ swipe(90,0,True);assert pg.locator('#photo-viewer-count').inner_text().startswith('2 из 2')
+ swipe(70,80);assert pg.locator('#photo-viewer-count').inner_text().startswith('2 из 2')
+ swipe(90);assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
+ if w<500:
+  cdp=pg.context.new_cdp_session(pg);box=pg.locator('#photo-stage').bounding_box();y=box['y']+box['height']/2
+  def touch_swipe(a,z):
+   x=box['x']+box['width']*a;end=box['x']+box['width']*z
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':(x+end)/2,'y':y}]})
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':end,'y':y}]})
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+  touch_swipe(.8,.2);pg.wait_for_function('()=>el("photo-viewer-count").textContent.startsWith("2 из 2")')
+  touch_swipe(.2,.8);pg.wait_for_function('()=>el("photo-viewer-count").textContent.startsWith("1 из 2")')
+
  pg.locator('#photo-zoom').click();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='true'
  assert pg.evaluate('()=>el("photo-stage").scrollWidth>el("photo-stage").clientWidth&&el("photo-stage").scrollHeight>el("photo-stage").clientHeight')
+ swipe(-90);assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  pg.locator('#photo-stage').focus();pg.keyboard.press('ArrowRight')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  pg.locator('#photo-zoom').click();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false'
