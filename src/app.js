@@ -70,10 +70,16 @@ function checkedHistory(data){
   messages.sort((a,b)=>a.id-b.id);
   return {messages,older:data.older};
 }
-function invalidateAuth(){
-  sessionEpoch++;access="";accessOrigin="";booted=false;busy=false;bg=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
+function clearLinkedData(){
+  // Keep the verified web entry session, but invalidate every in-flight chat
+  // request and erase data from a disconnected Telegram account.
+  sessionEpoch++;busy=false;bg=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
   lastSync=0;syncProblem=false;syncManual=false;
-  reset();gate({phase:"idle"});
+  reset();
+}
+function invalidateAuth(){
+  access="";accessOrigin="";booted=false;phase="idle";
+  clearLinkedData();gate({phase:"idle"});
 }
 function launchData(){
   const bridge=globalThis.WebApp?.initData;
@@ -156,8 +162,9 @@ function handle(e){
 }
 function gate(data){
   if(!record(data)||!["idle","linked","qr","password","other","expired","failed"].includes(data.phase))throw malformedData();
-  phase=data.phase;
+  const wasLinked=phase==="linked";phase=data.phase;
   const linked=phase==="linked", qr=phase==="qr", password=phase==="password";
+  if(wasLinked&&!linked)clearLinkedData();
   show("workspace",linked);show("gate",!linked);show("unlink",linked&&!demo);paintSync();
   if(!linked)show("notify",false);
   show("qr-panel",qr);show("password-panel",password);show("cancel",qr||password);show("link",!linked&&!qr&&!password);
@@ -530,6 +537,21 @@ async function refreshLinked(force=false,initial=false){
   }catch(e){
     if(epoch!==sessionEpoch||e.stale)return;
     if(e.status===401){handle(e);return;}
+    if(e.status===409){
+      // The API uses 409 both for a revoked Telegram link and other
+      // conflicts. Check status instead of discarding a valid account.
+      try{
+        const state=await api("telegram/status");
+        if(epoch!==sessionEpoch)return;
+        if(state.phase!=="linked"){
+          gate(state);notice("Telegram отключён. Подключите аккаунт снова.");return;
+        }
+      }catch(statusError){
+        if(epoch!==sessionEpoch||statusError.stale)return;
+        if(statusError.status===401){handle(statusError);return;}
+        if(statusError.status===429&&statusError.retry)blockedUntil=Date.now()+statusError.retry*1000;
+      }
+    }
     if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;
     syncProblem=true;
   }finally{
