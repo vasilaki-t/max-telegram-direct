@@ -912,6 +912,13 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     const grouped=sameMessageGroup(previousMessage,m,date,unread);
     if(grouped){entry.classList.add("group-next");previousEntry?.classList.add("group-before");}
     previousMessage=m;previousEntry=entry;
+    const attribution=m.out?"Вы":m.sender_name||"";
+    const showSender=!!(!m.out&&!grouped&&m.sender_name&&(peer.startsWith("-")||m.sender!==peer));
+    if(showSender){
+      let hash=0;for(const c of m.sender)hash=(hash*31+c.charCodeAt(0))>>>0;
+      const title=node("div",m.sender_name,"message-sender"+(m.sender?" sender-"+hash%6:""));
+      title.dir="auto";entry.append(title);
+    }
     if(m.media?.image_id)entry.append(photoPreview(m));
     if(m.text)entry.append(messageText(m.text));
     if(m.media){
@@ -926,9 +933,8 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     }
     const time=dateKey?dateFormat.format(date):"";
     const meta=node("div",undefined,"message-meta");
-    const attribution=m.out?"Вы":m.sender_name||"";
-    const stamp=node("small",[grouped?"":attribution,time].filter(Boolean).join(" · "));
-    if(grouped&&attribution)stamp.prepend(node("span",attribution+" · ","sr-only"));
+    const stamp=node("small",time);
+    if(attribution&&!showSender)stamp.prepend(node("span",attribution+(time?" · ":""),"sr-only"));
     meta.append(stamp);
     if(m.text||m.media?.image_id||m.media?.download){
       const menu=node("button","⋯","quiet message-copy");menu.type="button";menu.dataset.messageMenu=String(m.id);
