@@ -1,0 +1,39 @@
+"""Copy only the explicitly selected synthetic message; no clipboard reads or network."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+calls=[]
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ calls.append(path)
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.add_init_script('''(()=>{window.copied=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>copied.push(t)}});})()''')
+ pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-copy="1"]').wait_for()
+ pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
+ assert pg.locator('#selection-bar').is_visible() and pg.locator('[data-select-message="3"]').count()==0
+ pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
+ assert pg.locator('#selection-count').inner_text()=='Выбрано: 2' and pg.evaluate('()=>copied.length===0')
+ pg.evaluate('()=>renderMessages({anchor:true})')
+ assert pg.locator('[data-select-message="1"]').get_attribute('aria-pressed')=='true'
+ pg.locator('#selection-copy').click();pg.get_by_text('Выбранные сообщения скопированы.',exact=True).last.wait_for()
+ assert pg.evaluate('()=>copied')==['Текст <script>\nsynthetic line\n\nSecond text']
+ assert pg.locator('#selection-bar').is_hidden()
+ pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
+ pg.locator('[data-select-message="1"]').click();pg.locator('#selection-close').click()
+ assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
+ pg.locator('#chat-tools').click();pg.locator('#select-messages').click();pg.locator('[data-select-message="2"]').click();pg.evaluate('()=>back()')
+ assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
+ assert '/api/dialogs/1/send' not in calls and not errors, errors
+ print(w,'selection, exact chronological copy, repaint, cancel, chat cleanup, no sending pass');b.close()
