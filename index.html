@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.099be43161d8b0af.css"><script defer src="./assets/app.695a05652b5a096e.js"></script>
+<link rel="stylesheet" href="./assets/app.2eddc3a39d0a85ad.css"><script defer src="./assets/app.d51d10aeee952e48.js"></script>
 </head>
 <body>
 <div id="app">
@@ -64,7 +64,7 @@
       <ul id="dialogs"></ul>
     </aside>
     <article class="right" aria-label="Переписка">
-      <header class="room"><button id="back" class="quiet" aria-label="К списку чатов">← Чаты</button><span id="room-avatar" hidden></span><h2 id="room-name">Выберите чат</h2><button id="find-message" class="quiet" type="button" aria-expanded="false" aria-controls="message-search" hidden>Поиск</button></header>
+      <header class="room"><button id="back" class="quiet" aria-label="К списку чатов">← Чаты</button><span id="room-avatar" hidden></span><h2 id="room-name">Выберите чат</h2><button id="find-message" class="quiet" type="button" aria-expanded="false" aria-controls="message-search" hidden>Поиск</button><button id="chat-media" type="button" class="quiet" aria-haspopup="dialog" aria-label="Вложения и ссылки" hidden>Файлы</button></header>
       <div id="message-search" hidden><div class="message-search-line"><input id="message-query" type="search" placeholder="Поиск по загруженной истории" aria-label="Поиск сообщений" autocomplete="off"><button id="message-prev" class="quiet" type="button" aria-label="Предыдущее совпадение" disabled>↑</button><button id="message-next" class="quiet" type="button" aria-label="Следующее совпадение" disabled>↓</button><button id="message-close" class="quiet" type="button" aria-label="Закрыть поиск">×</button></div><small id="message-search-count" role="status">Поиск только в загруженной истории.</small></div>
       <div id="copy-status" class="sr-only" role="status"></div>
       <div id="timeline"><button id="older" class="quiet" hidden>Раньше</button><p id="history-limit" class="fine" role="status" hidden>Загружено 240 сообщений. Более раннюю историю можно открыть в Telegram.</p><ul id="messages"></ul><p id="blank">Откройте диалог, чтобы увидеть историю.</p></div>
@@ -80,6 +80,17 @@
     </article>
   </main>
 </div>
+<dialog id="media-browser" aria-labelledby="media-browser-title">
+  <div class="photo-viewer-bar"><strong id="media-browser-title">Вложения и ссылки</strong><button id="media-browser-close" type="button" class="quiet" aria-label="Закрыть вложения">×</button></div>
+  <div id="media-filters" role="group" aria-label="Фильтр вложений">
+    <button type="button" class="quiet" data-media-filter="all" aria-pressed="true">Все</button>
+    <button type="button" class="quiet" data-media-filter="photo" aria-pressed="false">Фото</button>
+    <button type="button" class="quiet" data-media-filter="file" aria-pressed="false">Файлы</button>
+    <button type="button" class="quiet" data-media-filter="link" aria-pressed="false">Ссылки</button>
+  </div>
+  <small id="media-count" role="status">Только загруженная история.</small>
+  <ul id="media-list"></ul>
+</dialog>
 <dialog id="photo-viewer" aria-labelledby="photo-viewer-title">
   <div class="photo-viewer-bar"><strong id="photo-viewer-title">Фото</strong><button id="photo-viewer-close" type="button" class="quiet" aria-label="Закрыть фото">×</button></div>
   <img id="photo-viewer-image" alt="Просмотр фото из Telegram">
