@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.4348627f6014a323.css"><script defer src="./assets/app.5dd963bfa202bb50.js"></script>
+<link rel="stylesheet" href="./assets/app.7ddf86c4bbef6b6d.css"><script defer src="./assets/app.61562edbe44d6024.js"></script>
 </head>
 <body>
 <div id="app">
@@ -82,11 +82,16 @@
     </article>
   </main>
 </div>
+<dialog id="day-picker" aria-labelledby="day-picker-title">
+  <div class="photo-viewer-bar"><strong id="day-picker-title">Перейти к дате</strong><button id="day-picker-close" type="button" class="quiet" aria-label="Закрыть календарь">×</button></div>
+  <small>Только загруженные сообщения. Чтобы найти более ранние даты, загрузите историю кнопкой «Раньше».</small>
+  <div id="day-picker-list"></div>
+</dialog>
 <dialog id="chat-info" aria-labelledby="chat-info-title">
   <div class="photo-viewer-bar"><strong id="chat-info-title">Информация о чате</strong><button id="chat-info-close" type="button" class="quiet" aria-label="Закрыть информацию">×</button></div>
   <div id="chat-info-name" dir="auto"></div><small id="chat-info-last"></small>
   <dl id="chat-info-stats"></dl><small>Показаны данные только из загруженной истории.</small>
-  <div id="chat-info-actions"><button id="chat-info-search" class="quiet" type="button">Поиск сообщений</button><button id="chat-info-media" class="quiet" type="button">Вложения и ссылки</button></div>
+  <div id="chat-info-actions"><button id="chat-info-search" class="quiet" type="button">Поиск сообщений</button><button id="chat-info-media" class="quiet" type="button">Вложения и ссылки</button><button id="chat-info-date" class="quiet" type="button">Перейти к дате</button></div>
 </dialog>
 <dialog id="message-actions" aria-labelledby="message-actions-title">
   <div class="photo-viewer-bar"><strong id="message-actions-title">Действия сообщения</strong><button id="message-actions-close" type="button" class="quiet" aria-label="Закрыть действия">×</button></div>

@@ -26,11 +26,23 @@ with sync_playwright() as p:
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="6"]').wait_for()
  assert pg.locator('.day-divider').all_inner_texts()==['Вчера','Сегодня']
  assert pg.locator('#messages .day-divider time').evaluate_all('(xs)=>xs.map(x=>x.dateTime)')==['2026-12-22','2026-12-23']
+ pg.locator('[data-day-jump="2026-12-23"]').click()
+ assert pg.locator('#day-picker').is_visible()
+ assert pg.locator('[data-pick-day]').evaluate_all('(xs)=>xs.map(x=>x.dataset.pickDay)')==['2026-12-23','2026-12-22']
+ assert pg.evaluate('()=>document.activeElement.dataset.pickDay')=='2026-12-23'
+ pg.locator('[data-pick-day="2026-12-22"]').click();assert pg.locator('#day-picker').is_hidden()
+ assert pg.evaluate('()=>document.activeElement.dataset.dayJump')=='2026-12-22'
+ pg.locator('#room-name').click();pg.locator('#chat-info-date').click();assert pg.locator('#day-picker').is_visible()
+ pg.keyboard.press('Escape');assert pg.locator('#day-picker').is_hidden()
  pg.locator('#older').click();pg.locator('[data-message-id="1"]').wait_for()
  assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','Вчера','Сегодня']
  assert pg.locator('[data-message-id]').count()==6
  pg.clock.set_fixed_time(__import__('datetime').datetime(2026,12,24,12,tzinfo=__import__('datetime').timezone.utc))
  pg.evaluate('()=>fetchHistory("latest")')
  assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','22 декабря 2026 г.','Вчера']
+ pg.locator('[data-day-jump="2026-12-22"]').click();assert pg.locator('[data-pick-day]').count()==3
+ pg.evaluate('()=>hideScreen()');assert pg.locator('#day-picker').is_hidden() and pg.locator('#day-picker-list').inner_text()==''
+ pg.locator('#show-screen').click()
+ pg.locator('[data-day-jump="2026-12-22"]').click();pg.evaluate('()=>back()');assert pg.locator('#day-picker').is_hidden()
  assert not errors,errors
  print(w,'local date grouping, older pages, invalid date and midnight update pass');b.close()
