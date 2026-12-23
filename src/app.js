@@ -244,7 +244,7 @@ function gate(data){
   const wasLinked=phase==="linked";phase=data.phase;
   const linked=phase==="linked", qr=phase==="qr", password=phase==="password";
   if(wasLinked&&!linked)clearLinkedData();
-  show("workspace",linked);show("gate",!linked);show("unlink",linked&&!demo);paintSync();
+  show("workspace",linked);show("gate",!linked);show("unlink",linked&&!demo);show("hide-screen",linked);paintSync();
   if(!linked)show("notify",false);
   show("qr-panel",qr);show("password-panel",password);show("cancel",qr||password);show("link",!linked&&!qr&&!password);
   el("link").disabled=!booted||phase==="other";
@@ -1086,6 +1086,17 @@ async function readHistory(kind,seq,id){
   renderMessages({anchor:kind==="older",forceBottom:kind==="open"||kind==="return"});
   if(kind==="open")restoreReadingPosition(id);
 }
+function hideScreen(){
+  if(phase!=="linked"||el("privacy-cover").open)return;
+  closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
+  document.body.classList.add("privacy-hidden");
+  el("privacy-cover").showModal();el("show-screen").focus();
+}
+function showScreen(){
+  const cover=el("privacy-cover");if(cover.open)cover.close();document.body.classList.remove("privacy-hidden");
+  if(!el("hide-screen").hidden)el("hide-screen").focus({preventScroll:true});else el("link").focus({preventScroll:true});
+}
 function setChatTools(open){
   el("app").classList.toggle("tools-open",!!open);
   el("chat-tools").setAttribute("aria-expanded",String(!!open));
@@ -1432,6 +1443,10 @@ el("text-find").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposin
 el("text-prev").addEventListener("click",()=>stepTextHit(-1));
 el("text-next").addEventListener("click",()=>stepTextHit(1));
 el("text-copy").addEventListener("click",()=>void copyTextFile());
+el("hide-screen").addEventListener("click",hideScreen);
+el("show-screen").addEventListener("click",showScreen);
+el("privacy-cover").addEventListener("cancel",e=>{e.preventDefault();});
+el("privacy-cover").addEventListener("close",()=>document.body.classList.remove("privacy-hidden"));
 el("text-viewer-close").addEventListener("click",()=>closeTextViewer());
 el("text-viewer").addEventListener("cancel",e=>{e.preventDefault();closeTextViewer();});
 el("text-viewer").addEventListener("click",e=>{if(e.target===el("text-viewer"))closeTextViewer();});

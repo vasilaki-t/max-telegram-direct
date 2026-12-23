@@ -12,13 +12,13 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.3655f312c4ab364e.css"><script defer src="./assets/app.b5e617db889518a7.js"></script>
+<link rel="stylesheet" href="./assets/app.14355ca4035c313e.css"><script defer src="./assets/app.98abf55c20d3b7d9.js"></script>
 </head>
 <body>
 <div id="app">
   <header class="top" id="app-toolbar">
     <div class="brand"><span class="logo" aria-hidden="true">✈</span><div><strong id="brand-title">Telegram</strong><small id="subtitle">Приватный клиент</small></div></div>
-    <div class="top-actions"><button id="text-size" type="button" class="quiet" aria-label="Размер текста: обычный" title="Изменить размер текста">Аа</button><button id="theme-toggle" type="button" class="quiet" aria-label="Тема: системная" title="Переключить тему">◐</button><button id="notify" class="quiet" aria-pressed="false" hidden>Уведомления</button><button id="unlink" class="quiet" hidden>Отключить</button></div>
+    <div class="top-actions"><button id="text-size" type="button" class="quiet" aria-label="Размер текста: обычный" title="Изменить размер текста">Аа</button><button id="theme-toggle" type="button" class="quiet" aria-label="Тема: системная" title="Переключить тему">◐</button><button id="hide-screen" type="button" class="quiet" title="Скрыть переписку" aria-label="Скрыть экран переписки" hidden>▣</button><button id="notify" class="quiet" aria-pressed="false" hidden>Уведомления</button><button id="unlink" class="quiet" hidden>Отключить</button></div>
   </header>
   <div id="banner" role="status" hidden><span id="banner-text"></span><button id="banner-close" type="button" class="quiet" aria-label="Закрыть уведомление">×</button></div>
   <section id="gate" aria-label="Вход" class="gate">
@@ -110,5 +110,8 @@
   <div id="text-viewer-tools"><input id="text-find" type="search" maxlength="120" placeholder="Найти в файле" aria-label="Найти в текстовом файле" autocomplete="off"><button id="text-prev" class="quiet" type="button" aria-label="Предыдущее совпадение" disabled>↑</button><button id="text-next" class="quiet" type="button" aria-label="Следующее совпадение" disabled>↓</button><button id="text-copy" class="quiet" type="button" aria-label="Копировать весь текстовый файл">Копировать</button></div>
   <small id="text-find-status" role="status"></small>
   <pre id="text-viewer-content" tabindex="0"></pre>
+</dialog>
+<dialog id="privacy-cover" aria-labelledby="privacy-title">
+  <div class="privacy-card"><span class="logo" aria-hidden="true">✈</span><h1 id="privacy-title">Экран скрыт</h1><p>Переписка не видна. Это не блокировка доступа: сеанс Telegram остаётся активным.</p><button id="show-screen" type="button" class="primary">Показать экран</button></div>
 </dialog>
 </body></html>
