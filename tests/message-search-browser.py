@@ -26,8 +26,11 @@ with sync_playwright() as p:
  assert pg.locator('#message-search-count').inner_text().startswith('3 из 3')
  assert pg.locator('.message-match').count()==3
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='50'
+ assert pg.locator('.message-search-hit').count()==1 and pg.locator('.message-search-hit').inner_text().lower()=='ключевое слово'
+ pg.locator('#message-query').dispatch_event('keydown',{'key':'Enter','isComposing':True});assert pg.locator('.message-match-current').get_attribute('data-message-id')=='50'
  pg.locator('#message-prev').click()
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='25'
+ assert pg.locator('[data-message-id="50"] .message-search-hit').count()==0 and pg.locator('[data-message-id="25"] .message-search-hit').count()==1
  pg.locator('#message-query').press('Enter')
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
  assert pg.locator('#message-prev').is_disabled()
@@ -37,7 +40,7 @@ with sync_playwright() as p:
  assert pg.locator('#message-search-count').inner_text().startswith('2 из 4')
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='25'
  pg.locator('#message-query').fill('<script>')
- assert pg.locator('.message-match').count()==0
+ assert pg.locator('.message-match').count()==0 and pg.locator('.message-search-hit').count()==0
  assert 'не найдено' in pg.locator('#message-search-count').inner_text()
  pg.locator('#message-query').press('Escape');assert pg.locator('#message-search').is_hidden()
  pg.locator('#find-message').click();pg.locator('#message-query').fill('ключевое')

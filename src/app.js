@@ -1049,6 +1049,22 @@ async function searchEarlier(){
   }catch(e){if(searchScan===scan&&chatSeq===scan.seq){searchScanResult="Поиск прервался. Повторите попытку.";handle(e);}}
   finally{if(searchScan===scan){searchScan=null;updateMessageSearch(false);}}
 }
+function highlightCurrentMessage(query){
+  const root=el("messages");
+  for(const mark of root.querySelectorAll("mark.message-search-hit")){const parent=mark.parentNode;mark.replaceWith(document.createTextNode(mark.textContent));parent?.normalize();}
+  if(!query||!messageMatch)return;
+  const current=[...root.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===messageMatch),body=current?.querySelector(".message-text");if(!body)return;
+  // Wrap plain text nodes only; never rebuild markup or replace links.
+  const parts=[];const walker=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);while(walker.nextNode())parts.push(walker.currentNode);
+  const escaped=Array.from(query,ch=>ch==="е"?"[её]":".*+?^$" .includes(ch)||"{}()|[]\\".includes(ch)?"\\"+ch:ch).join("");
+  for(const part of parts){
+    const text=part.nodeValue;if(!text)continue;
+    const matches=[...text.matchAll(new RegExp(escaped,"giu"))];if(!matches.length)continue;
+    const fragment=document.createDocumentFragment();let start=0;
+    for(const m of matches){fragment.append(document.createTextNode(text.slice(start,m.index)),node("mark",m[0],"message-search-hit"));start=m.index+m[0].length;}
+    fragment.append(document.createTextNode(text.slice(start)));part.replaceWith(fragment);
+  }
+}
 function updateMessageSearch(move=false){
   const q=normalizeChatSearch(el("message-query").value);
   const active=!el("message-search").hidden&&!!q;
@@ -1058,6 +1074,7 @@ function updateMessageSearch(move=false){
     n.classList.toggle("message-match",messageMatches.includes(n.dataset.messageId));
     n.classList.toggle("message-match-current",messageMatch!==null&&n.dataset.messageId===messageMatch);
   }
+  highlightCurrentMessage(active?q:"");
   const index=messageMatches.indexOf(messageMatch);
   el("message-prev").disabled=index<=0;
   el("message-next").disabled=index<0||index===messageMatches.length-1;
@@ -1445,6 +1462,7 @@ el("message-prev").addEventListener("click",()=>stepMessageSearch(-1));
 el("message-next").addEventListener("click",()=>stepMessageSearch(1));
 el("message-close").addEventListener("click",()=>closeMessageSearch(true));
 el("message-query").addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229||e.repeat)return;
   if(e.key==="Escape"){e.preventDefault();closeMessageSearch(true);}
   if(e.key==="Enter"){e.preventDefault();stepMessageSearch(e.shiftKey?1:-1);}
 });
