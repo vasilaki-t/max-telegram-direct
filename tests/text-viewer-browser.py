@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-payload="<img src=x onerror=alert(1)>\nПривет!\n".encode()
+payload="<img src=x onerror=alert(1)>\nПривет! привет! [точка.]\n".encode()
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -23,10 +23,17 @@ def mock(route):
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.add_init_script("""window.copiedText=null; Object.defineProperty(navigator,'clipboard',{value:{writeText:async(value)=>{window.copiedText=value;}}});""")
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click()
  play=pg.locator('[data-text-preview="1"]');play.wait_for();play.click();pg.locator('#text-viewer').wait_for(state='visible')
  assert pg.locator('#text-viewer-content').text_content()==payload.decode() and pg.locator('#text-viewer-content img').count()==0
- pg.locator('#text-viewer-close').click();assert pg.locator('#text-viewer-content').text_content()==''
+ pg.locator('#text-find').fill('ПРИВЕТ');assert pg.locator('#text-find-status').inner_text()=='1 / 2'
+ pg.locator('#text-next').click();assert pg.locator('#text-viewer-content mark').inner_text()=='привет!'[:-1] and pg.locator('#text-find-status').inner_text()=='2 / 2'
+ pg.locator('#text-prev').click();assert pg.locator('#text-viewer-content mark').inner_text()=='Привет'
+ pg.locator('#text-find').fill('[точка.]');assert pg.locator('#text-find-status').inner_text()=='1 / 1' and pg.locator('#text-viewer-content mark').inner_text()=='[точка.]'
+ pg.locator('#text-find').fill('x-no');assert pg.locator('#text-find-status').inner_text()=='Совпадений нет'
+ pg.locator('#text-copy').click();pg.get_by_text('Текст скопирован.').wait_for();assert pg.evaluate('()=>window.copiedText')==payload.decode()
+ pg.locator('#text-viewer-close').click();assert pg.locator('#text-find').input_value()=='';assert pg.locator('#text-viewer-content').text_content()==''
  pg.locator('[data-text-preview="2"]').click();pg.get_by_text('Это не обычный текстовый файл. Можно скачать его отдельно.').wait_for()
  pg.locator('[data-text-preview="3"]').click();pg.get_by_text('Просмотр текста доступен до 256 КБ. Скачайте файл отдельно.').wait_for()
  with pg.expect_download() as dl:pg.locator('[data-file="1"]').click()

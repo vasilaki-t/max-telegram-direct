@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.6fa1464ed45abab9.css"><script defer src="./assets/app.065ab3cce5070f39.js"></script>
+<link rel="stylesheet" href="./assets/app.3655f312c4ab364e.css"><script defer src="./assets/app.b5e617db889518a7.js"></script>
 </head>
 <body>
 <div id="app">
@@ -107,6 +107,8 @@
 <dialog id="text-viewer" aria-labelledby="text-viewer-name">
   <div class="photo-viewer-bar"><strong id="text-viewer-name">Текстовый файл</strong><button id="text-viewer-close" class="quiet" type="button" aria-label="Закрыть текстовый файл">×</button></div>
   <small>Просмотр обычного текста. Содержимое не выполняется.</small>
+  <div id="text-viewer-tools"><input id="text-find" type="search" maxlength="120" placeholder="Найти в файле" aria-label="Найти в текстовом файле" autocomplete="off"><button id="text-prev" class="quiet" type="button" aria-label="Предыдущее совпадение" disabled>↑</button><button id="text-next" class="quiet" type="button" aria-label="Следующее совпадение" disabled>↓</button><button id="text-copy" class="quiet" type="button" aria-label="Копировать весь текстовый файл">Копировать</button></div>
+  <small id="text-find-status" role="status"></small>
   <pre id="text-viewer-content" tabindex="0"></pre>
 </dialog>
 </body></html>
