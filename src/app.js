@@ -7,7 +7,7 @@ let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null;
-let messageMatches=[],messageMatch=null;
+let messageMatches=[],messageMatch=null,lastRenderedDay="";
 let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
 let viewerKey=null;
@@ -15,6 +15,15 @@ const drafts=new Map(), pending=new Map();
 const pictureCache=new Map(), pictureJobs=new Map();
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
 const dateFormat=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"});
+const dayFormat=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"});
+function localDay(d){
+  return d&&!Number.isNaN(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"):"";
+}
+function calendarLabel(d,now){
+  if(localDay(d)===localDay(now))return "Сегодня";
+  const yesterday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
+  return localDay(d)===localDay(yesterday)?"Вчера":dayFormat.format(d);
+}
 const show=(id,on)=>{el(id).hidden=!on;};
 function notice(text=""){el("banner").textContent=text;show("banner",!!text);}
 function apiUrl(path){return apiOrigin+"/api/"+path;}
@@ -314,7 +323,14 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
   const wasBottom=height-pos-rail.clientHeight<65;
   forgetPictureNodes(root);root.replaceChildren();
+  const now=new Date();lastRenderedDay=localDay(now);let previousDay="";
   for(const m of rows){
+    const date=m.at?new Date(m.at):null,dateKey=localDay(date);
+    if(dateKey&&dateKey!==previousDay){
+      const separator=node("li",undefined,"day-divider"),stamp=node("time",calendarLabel(date,now));
+      stamp.dateTime=dateKey;stamp.title=dayFormat.format(date);separator.append(stamp);root.append(separator);
+      previousDay=dateKey;
+    }
     const entry=node("li",undefined,m.out?"mine":"");
     entry.dataset.messageId=String(m.id);
     if(m.media?.image_id)entry.append(photoPreview(m));
@@ -325,7 +341,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
         const b=node("button","↓ "+name,"quiet");b.type="button";b.dataset.file=String(m.id);entry.append(b);
       }else entry.append(node("small",name+" · просмотр в Telegram"));
     }
-    const time=m.at?dateFormat.format(new Date(m.at)):"";
+    const time=dateKey?dateFormat.format(date):"";
     entry.append(node("small",[m.out?"Вы":m.sender_name||"",time].filter(Boolean).join(" · ")));root.append(entry);
   }
   el("blank").textContent=peer?"Нет сообщений":"Откройте диалог, чтобы увидеть историю.";
@@ -413,7 +429,7 @@ async function readHistory(kind,seq,id){
     const seen=new Set(rows.map(m=>m.id));unreadWhileBrowsing+=data.messages.filter(m=>m.id>lastId&&!m.out&&!seen.has(m.id)).length;
   }
   mergeRows(data.messages);
-  if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older){updateJump();return;}
+  if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older&&lastRenderedDay===localDay(new Date())){updateJump();return;}
   renderMessages({anchor:kind==="older",forceBottom:kind==="open"});
 }
 async function select(id){

@@ -48,3 +48,5 @@
 #photo-viewer-image{display:block;width:100%;height:min(65dvh,650px);object-fit:contain;margin:8px 0;background:var(--bg);border-radius:8px}
 
 #dialog-filters{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap}#dialog-filters button{font-size:.8rem;min-height:36px;padding:4px 8px;flex:1;white-space:nowrap}#dialog-filters button[aria-pressed=true]{background:var(--bubble);border-color:var(--accent);font-weight:650}#dialogs .draft-indicator{color:var(--accent);font-weight:600}#dialogs>li.fine{margin:14px;text-align:center}
+
+#messages li.day-divider{max-width:100%;width:fit-content;margin:12px auto;background:var(--paper);color:var(--dim);font-size:.76rem;font-weight:650;border:1px solid var(--line);border-radius:16px;padding:4px 11px;white-space:normal;text-align:center}#messages li.day-divider:first-child{margin-top:0}

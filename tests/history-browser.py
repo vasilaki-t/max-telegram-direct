@@ -20,10 +20,10 @@ def mock(route):
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
- pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('#messages li').last.wait_for()
- pg.evaluate('()=>{const rail=document.querySelector("#timeline");rail.scrollTop=100;window.msgRef=document.querySelector("#messages li");window.chatRef=document.querySelector("#dialogs button");}')
+ pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('#messages [data-message-id]').last.wait_for()
+ pg.evaluate('()=>{const rail=document.querySelector("#timeline");rail.scrollTop=100;window.msgRef=document.querySelector("#messages [data-message-id]");window.chatRef=document.querySelector("#dialogs button");}')
  pg.evaluate('async()=>{await history("latest");await listDialogs();}')
- assert pg.evaluate('()=>msgRef===document.querySelector("#messages li")&&chatRef===document.querySelector("#dialogs button")')
+ assert pg.evaluate('()=>msgRef===document.querySelector("#messages [data-message-id]")&&chatRef===document.querySelector("#dialogs button")')
  assert abs(pg.locator('#timeline').evaluate('(e)=>e.scrollTop')-100)<5
  state['count']=51;pg.evaluate('()=>history("latest")')
  pg.locator('#jump-latest').wait_for(state='visible');assert '1' in pg.locator('#jump-latest').inner_text()

@@ -20,7 +20,7 @@ def mock(route):
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
- pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('#messages li').last.wait_for()
+ pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('#messages [data-message-id]').last.wait_for()
  pg.evaluate("""()=>{window.realFetch=window.fetch;window.waiting=[];window.calls=0;
  window.fetch=(url,opts)=>String(url).includes('/dialogs/1/history')?new Promise((resolve,reject)=>{
    window.calls++;const abort=()=>reject(new DOMException('Aborted','AbortError'));
@@ -40,7 +40,7 @@ with sync_playwright() as p:
  pg.wait_for_function('()=>calls===3')
  pg.evaluate("""()=>waiting[2].resolve({messages:Array.from({length:240},(_,i)=>({id:100+i,text:'Page '+i,at:'2026-12-23T11:00:00Z'})),older:true})""")
  pg.evaluate('()=>capHistory')
- assert pg.locator('#messages li').count()==240
+ assert pg.locator('#messages [data-message-id]').count()==240
  assert pg.locator('#older').is_hidden()
  assert pg.locator('#history-limit').is_visible()
  pg.evaluate('()=>{window.cancelledHistory=history("latest");window.queuedHistory=history("latest")}')

@@ -1,0 +1,36 @@
+"""Local calendar labels, invalid timestamp, and paging with same-day boundary."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+def msg(i,at):return {'id':i,'text':f'Message {i}','out':False,'at':at}
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ values={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test','preview':'Text','unread':2}]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path.endswith('/history'):
+  data={'messages':[msg(1,'2026-12-20T10:00:00Z'),msg(2,'2026-12-21T20:00:00Z')],'older':False} if u.query else {'messages':[msg(3,'2026-12-22T10:00:00Z'),msg(4,'2026-12-22T20:00:00Z'),msg(5,'2026-12-23T10:00:00Z'),msg(6,'invalid')],'older':True}
+ else:data=values.get(path,{})
+ return route.fulfill(status=200,body=json.dumps(data),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,timezone_id='Asia/Yekaterinburg').new_page()
+ pg.clock.set_fixed_time(__import__('datetime').datetime(2026,12,23,12,tzinfo=__import__('datetime').timezone.utc))
+ pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="6"]').wait_for()
+ assert pg.locator('.day-divider').all_inner_texts()==['Вчера','Сегодня']
+ assert pg.locator('#messages time').evaluate_all('(xs)=>xs.map(x=>x.dateTime)')==['2026-12-22','2026-12-23']
+ pg.locator('#older').click();pg.locator('[data-message-id="1"]').wait_for()
+ assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','Вчера','Сегодня']
+ assert pg.locator('[data-message-id]').count()==6
+ pg.clock.set_fixed_time(__import__('datetime').datetime(2026,12,24,12,tzinfo=__import__('datetime').timezone.utc))
+ pg.evaluate('()=>history("latest")')
+ assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','22 декабря 2026 г.','Вчера']
+ assert not errors,errors
+ print(w,'local date grouping, older pages, invalid date and midnight update pass');b.close()
