@@ -142,7 +142,13 @@ function launchData(){
     return navigation?fromHash(new URL(navigation.name).hash):"";
   }catch{return "";}
 }
+function paintClientMode(mode){
+  const labels={browser:["Telegram","В браузере · приватный клиент"],max:["Telegram в MAX","Ваши чаты · приватный клиент"],demo:["Telegram","Демо · без реальных сообщений"],entry:["Telegram","Приватный клиент"]};
+  const [name,subtitle]=labels[mode]||labels.entry;
+  el("brand-title").textContent=name;el("subtitle").textContent=subtitle;document.title=name+" · "+(mode==="demo"?"демо":"приватный клиент");
+}
 function showBrowserEntry(){
+  paintClientMode("browser");el("browser-host").textContent="Сервер: "+location.host;
   booted=false;show("workspace",false);show("sync-bar",false);show("gate",true);
   show("link",false);show("retry-load",false);show("direct-load",false);
   show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);
@@ -158,6 +164,7 @@ function showMaxLaunch(){
   if(el("direct-load"))show("direct-load",false);
   el("gate-title").textContent="Вход в Telegram";
   el("gate-copy").textContent="Откройте Telegram напрямую или используйте MAX.";
+  paintClientMode("entry");
   const direct=el("open-browser-client");
   const available=standaloneEnabled&&apiOrigin!==location.origin;
   if(available)direct.href=new URL("/",apiOrigin).href;else direct.removeAttribute("href");
@@ -982,7 +989,7 @@ function back(restoreFocus=false){
 }
 function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
 async function showNotifications(){
-  if(demo||phase!=="linked")return;
+  if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
   lastPref=Date.now();notifying=p.enabled;show("notify",p.available);
   el("notify").setAttribute("aria-pressed",String(p.enabled));
@@ -1017,7 +1024,7 @@ async function refreshLinked(force=false,initial=false){
     if(peer){await history();updated=true;}
     if(epoch!==sessionEpoch)return;
     if(updated){lastSync=Date.now();syncProblem=false;}
-    if(!demo&&Date.now()-lastPref>45000){
+    if(!demo&&!browserSession&&Date.now()-lastPref>45000){
       try{await showNotifications();}catch(e){if(e.status===401||e.status===429)throw e;}
     }
   }catch(e){
@@ -1070,7 +1077,7 @@ async function boot(){
       access=auth.access;accessOrigin=apiOrigin;
     }
     if(init && location.hash)try{historyReplace();}catch{}
-    booted=true;el("subtitle").textContent=demo?"Демо · без реальных сообщений":"Ваши чаты · приватный пилот";
+    booted=true;paintClientMode(demo?"demo":browserSession?"browser":"max");
     await refreshState();
   }catch(e){
     if(e.stale)return;
@@ -1118,7 +1125,7 @@ el("cancel").addEventListener("click",async()=>{
   try{gate(await api("telegram/cancel","POST"));notice();}catch(e){handle(e);}finally{busy=false;}
 });
 el("notify").addEventListener("click",async()=>{
-  if(busy||demo||phase!=="linked")return;
+  if(busy||demo||browserSession||phase!=="linked")return;
   const enable=!notifying;
   if(enable&&!confirm("Бот MAX будет присылать только «В Telegram есть новое сообщение», без авторов, чатов и текста. Включить?"))return;
   busy=true;

@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
   pg.locator('#browser-auth-panel').wait_for(state='visible')
   assert pg.locator('#open-in-max').is_hidden() and pg.locator('#open-web-max').is_hidden()
   assert pg.locator('#workspace').is_hidden() and '/api/dialogs' not in calls
+  assert pg.locator('#brand-title').inner_text()=='Telegram' and 'browser-test.local' in pg.locator('#browser-host').inner_text()
   pg.locator('#browser-key').fill('synthetic-browser-access-key-testing-only');pg.locator('#browser-auth-panel button').click()
   pg.locator('#link').wait_for(state='visible');pg.locator('#link').click()
   pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic direct hello').wait_for()
@@ -44,5 +45,5 @@ with tempfile.TemporaryDirectory() as tmp:
   pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click()
   pg.locator('#browser-auth-panel').wait_for(state='visible')
   assert pg.locator('#workspace').is_hidden() and pg.locator('#write').input_value()==''
-  assert '/api/auth' not in calls and not errors,errors
+  assert '/api/auth' not in calls and '/api/telegram/notifications' not in calls and not errors,errors
   print(w,'same-origin standalone entry, latest chat features and logout passed');b.close()

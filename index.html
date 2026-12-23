@@ -12,12 +12,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.3cc280727786d6ce.css"><script defer src="./assets/app.aa5ac3dfdd3ae80a.js"></script>
+<link rel="stylesheet" href="./assets/app.3cc280727786d6ce.css"><script defer src="./assets/app.7b548608c1e3cd44.js"></script>
 </head>
 <body>
 <div id="app">
   <header class="top" id="app-toolbar">
-    <div class="brand"><span class="logo" aria-hidden="true">✈</span><div><strong>Telegram в MAX</strong><small id="subtitle">Приватный клиент</small></div></div>
+    <div class="brand"><span class="logo" aria-hidden="true">✈</span><div><strong id="brand-title">Telegram</strong><small id="subtitle">Приватный клиент</small></div></div>
     <div class="top-actions"><button id="text-size" type="button" class="quiet" aria-label="Размер текста: обычный" title="Изменить размер текста">Аа</button><button id="theme-toggle" type="button" class="quiet" aria-label="Тема: системная" title="Переключить тему">◐</button><button id="notify" class="quiet" aria-pressed="false" hidden>Уведомления</button><button id="unlink" class="quiet" hidden>Отключить</button></div>
   </header>
   <div id="banner" role="status" hidden><span id="banner-text"></span><button id="banner-close" type="button" class="quiet" aria-label="Закрыть уведомление">×</button></div>
@@ -35,7 +35,7 @@
     <form id="browser-auth-panel" hidden>
       <label for="browser-key">Ключ доступа к приватному клиенту</label>
       <input id="browser-key" type="password" maxlength="128" autocomplete="off" required>
-      <p>Ключ задаётся владельцем сервера. Это не пароль Telegram.</p>
+      <p>Ключ задаётся владельцем сервера. Это не пароль Telegram.</p><small id="browser-host"></small>
       <button type="submit" class="primary">Войти в браузере</button>
     </form>
     <div id="qr-panel" hidden>
