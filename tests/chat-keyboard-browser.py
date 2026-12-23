@@ -1,0 +1,39 @@
+"""Navigate chats by keyboard, respect filtered results/IME, restore mobile focus."""
+import json,sys
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+def mock(route):
+ u=urlparse(route.request.url);path=u.path
+ if u.hostname=='max-test.local':
+  if path=='/api-origin.json':return route.fulfill(status=200,body=json.dumps({'apiOrigin':'https://first.trycloudflare.com'}),content_type='application/json')
+  f=root/path.lstrip('/');return route.fulfill(status=200,body=f.read_bytes(),content_type={'html':'text/html','js':'application/javascript','css':'text/css'}[f.suffix[1:]])
+ if u.hostname!='first.trycloudflare.com':return route.abort()
+ headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':t,'preview':'Test','unread':0} for i,t in enumerate(['Alpha','Beta','Gamma','Delta'],1)]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').wait_for()
+ search=pg.locator('#search');search.focus();search.press('ArrowDown')
+ assert pg.evaluate('()=>document.activeElement.dataset.peer')=='1'
+ pg.keyboard.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.peer')=='2'
+ pg.keyboard.press('End');assert pg.evaluate('()=>document.activeElement.dataset.peer')=='4'
+ pg.keyboard.press('Home');assert pg.evaluate('()=>document.activeElement.dataset.peer')=='1'
+ pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.id')=='search'
+ search.fill('Beta');search.dispatch_event('keydown',{'key':'Enter','isComposing':True});assert pg.evaluate('()=>peer===""')
+ search.press('Enter');pg.wait_for_function('()=>peer==="2"')
+ assert pg.evaluate('()=>document.activeElement.id')=='room-name'
+ if w<500:
+  pg.locator('#back').click();assert pg.evaluate('()=>document.activeElement.dataset.peer')=='2'
+ else:pg.evaluate('()=>back(true)')
+ assert pg.evaluate('()=>document.activeElement.dataset.peer')=='2'
+ pg.locator('[data-peer="2"]').press('Escape');assert pg.evaluate('()=>document.activeElement.id')=='search'
+ search.press('Escape');assert search.input_value()=='' and pg.locator('[data-peer]').count()==4
+ search.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.dataset.peer')=='4'
+ pg.locator('[data-peer="4"]').press('Enter');pg.wait_for_function('()=>peer==="4"')
+ assert not errors,errors
+ print(w,'keyboard search, arrow navigation, IME safety and focus restoration passed');b.close()

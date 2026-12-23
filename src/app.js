@@ -682,19 +682,24 @@ async function readHistory(kind,seq,id){
   if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older&&lastRenderedDay===localDay(new Date())&&renderedUnreadCount===selectedUnreadCount()){updateJump();return;}
   renderMessages({anchor:kind==="older",forceBottom:kind==="open"});
 }
-async function select(id){
+async function select(id,keyboard=false){
   if(phase!=="linked")return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer)rememberDraft(peer,el("write").value);
   el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
   el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("composer",true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
+  if(keyboard)el("room-name").focus({preventScroll:true});
   try{await history("open");}catch(e){handle(e);}
 }
-function back(){
+function back(restoreFocus=false){
+  const previous=peer;
   if(peer)rememberDraft(peer,el("write").value);
   el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
+  if(restoreFocus&&phase==="linked"){
+    (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
+  }
 }
 function reset(){dialogs=[];dialogFilter="all";back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
 async function showNotifications(){
@@ -848,13 +853,36 @@ el("unlink").addEventListener("click",async()=>{
   try{await api("telegram/logout","POST");invalidateAuth();el("link").disabled=true;if(browserSession){showBrowserEntry();notice("Сеанс отключён.");}else notice("Сеанс отключён. Для входа снова откройте мини‑апп из MAX.");}
   catch(e){handle(e);}finally{busy=false;}
 });
-el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer);});
+function dialogButtons(){return Array.from(el("dialogs").querySelectorAll("[data-peer]"));}
+function focusDialog(button){if(button){button.focus();button.scrollIntoView({block:"nearest"});}}
+el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer,e.detail===0);});
+el("dialogs").addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+  const b=e.target.closest("[data-peer]");if(!b)return;
+  const list=dialogButtons(),i=list.indexOf(b);
+  if(e.key==="ArrowDown"){e.preventDefault();focusDialog(list[Math.min(i+1,list.length-1)]);}
+  else if(e.key==="ArrowUp"){e.preventDefault();if(i===0)el("search").focus();else focusDialog(list[i-1]);}
+  else if(e.key==="Home"){e.preventDefault();focusDialog(list[0]);}
+  else if(e.key==="End"){e.preventDefault();focusDialog(list.at(-1));}
+  else if(e.key==="Escape"){e.preventDefault();el("search").focus();}
+});
 el("search").addEventListener("input",renderDialogs);
+el("search").addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+  const list=dialogButtons();
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault();focusDialog(e.key==="ArrowDown"?list[0]:list.at(-1));
+  }else if(e.key==="Enter"){
+    e.preventDefault();if(list.length&&!e.repeat)void select(list[0].dataset.peer,true);
+  }else if(e.key==="Escape"&&el("search").value){
+    e.preventDefault();el("search").value="";renderDialogs();
+  }
+});
 el("dialog-filters").addEventListener("click",e=>{
   const b=e.target.closest("[data-filter]");if(!b)return;
   dialogFilter=b.dataset.filter;renderDialogs();
 });
-el("back").addEventListener("click",back);
+el("back").addEventListener("click",()=>back(true));
 el("jump-latest").addEventListener("click",toLatest);
 el("jump-unread").addEventListener("click",jumpUnread);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
