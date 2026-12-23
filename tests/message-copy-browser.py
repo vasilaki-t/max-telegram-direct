@@ -20,17 +20,23 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.add_init_script('''(()=>{window.copied=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>copied.push(t)}});})()''')
- pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-copy="1"]').wait_for()
- assert pg.evaluate('()=>copied.length===0') and pg.locator('[data-copy="3"]').count()==0
- pg.locator('[data-copy="1"]').click()
+ pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-menu="1"]').wait_for()
+ assert pg.evaluate('()=>copied.length===0') and pg.locator('[data-message-menu="3"]').count()==0
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="copy"]').click()
  assert pg.evaluate('()=>copied')==['Текст <script>\nsynthetic line']
- assert pg.locator('[data-copy="1"]').inner_text()=='✓'
+ assert pg.locator('#message-actions').is_hidden()
  assert pg.locator('#copy-status').inner_text()=='Текст скопирован.'
  pg.evaluate('''()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("denied")}}});document.execCommand=(name)=>{if(name!=="copy")throw Error("unexpected");copied.push(document.activeElement.value);return true;};}''')
- pg.locator('[data-copy="2"]').click()
+ pg.locator('[data-message-menu="2"]').focus();pg.keyboard.press('Shift+F10');assert pg.locator('#message-actions').is_visible();pg.locator('[data-message-action="copy"]').click()
  assert pg.evaluate('()=>copied.at(-1)')=='Second text' and pg.locator('.clipboard-helper').count()==0
  pg.evaluate('()=>{document.execCommand=()=>false;}')
- pg.locator('[data-copy="1"]').click();pg.get_by_text('Буфер обмена недоступен.',exact=False).wait_for()
+ pg.locator('[data-message-id="1"] .message-text').click(button='right');pg.locator('[data-message-action="copy"]').click();pg.get_by_text('Буфер обмена недоступен.',exact=False).wait_for()
  assert pg.locator('.clipboard-helper').count()==0
- assert '/api/dialogs/1/send' not in calls and not errors, errors
+ pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="select"]').click()
+ assert pg.locator('[data-select-message="2"]').get_attribute('aria-pressed')=='true'
+ pg.locator('#selection-close').click()
+ pg.locator('[data-message-menu="1"]').click();pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
+ pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-actions').is_hidden() and pg.locator('#privacy-cover').is_visible();pg.locator('#show-screen').click()
+ pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>back()');assert pg.locator('#message-actions').is_hidden()
+ assert '/api/dialogs/1/send'  not in calls and not errors, errors
  print(w,'explicit message copy, exact plain text, fallback, no network/send pass');b.close()

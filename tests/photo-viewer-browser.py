@@ -67,7 +67,10 @@ with sync_playwright() as p:
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  pg.keyboard.press('Escape');assert pg.locator('#photo-viewer').is_hidden()
  assert pg.locator('#photo-viewer-image').get_attribute('src') is None
- pg.locator('.photo-preview').first.click()
+ pg.locator('[data-message-menu="1"]').click()
+ assert pg.locator('#message-actions').is_visible()
+ pg.locator('[data-message-action=".photo-preview"]').click()
+ assert pg.locator('#photo-viewer').is_visible() and pg.locator('#message-actions').is_hidden()
  state['delete']=True;pg.evaluate('()=>{rows=rows.filter(m=>m.id!==1);renderMessages()}')
  assert pg.locator('#photo-viewer').is_hidden()
  pg.locator('.photo-preview').first.click()

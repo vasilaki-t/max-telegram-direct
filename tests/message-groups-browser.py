@@ -29,7 +29,7 @@ with sync_playwright() as p:
  assert pg.locator('[data-message-id="2"] .message-meta .sr-only').text_content()=='Same Name · '
  assert pg.locator('[data-message-id="3"] .message-meta small').inner_text().startswith('Same Name')
  assert pg.locator('.unread-divider').count()==1
- assert pg.locator('[data-message-id]').count()==10 and pg.locator('[data-copy]').count()==10
+ assert pg.locator('[data-message-id]').count()==10 and pg.locator('[data-message-menu]').count()==10
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>getComputedStyle(n).marginBottom')=='2px'
  assert not errors,errors
  print(w,'identity-safe visual groups, unread boundary, preserved attribution and copy controls pass');b.close()

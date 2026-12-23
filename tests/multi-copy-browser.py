@@ -20,7 +20,7 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True,timezone_id="UTC").new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.add_init_script('''(()=>{window.copied=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>copied.push(t)}});})()''')
- pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-copy="1"]').wait_for()
+ pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-menu="1"]').wait_for()
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
  assert pg.locator('#selection-bar').is_visible() and pg.locator('[data-select-message="3"]').count()==0
  pg.locator('#selection-all').click();assert pg.locator('#selection-count').inner_text()=='Выбрано: 2' and pg.locator('#selection-all').inner_text()=='Снять'

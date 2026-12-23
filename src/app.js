@@ -887,6 +887,7 @@ async function copySelection(){
   }finally{if(epoch===selectionEpoch){selectionBusy=false;paintSelection();}}
 }
 function renderMessages({anchor=false,forceBottom=false}={}){
+  if(messageMenu&&!rows.some(m=>String(m.id)===messageMenu.id))closeMessageMenu(false);
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
   const wasBottom=height-pos-rail.clientHeight<65;
   const anchorNode=anchor?[...root.querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>rail.getBoundingClientRect().top):null;
@@ -928,9 +929,11 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     const stamp=node("small",[grouped?"":attribution,time].filter(Boolean).join(" · "));
     if(grouped&&attribution)stamp.prepend(node("span",attribution+" · ","sr-only"));
     meta.append(stamp);
+    if(m.text||m.media?.image_id||m.media?.download){
+      const menu=node("button","⋯","quiet message-copy");menu.type="button";menu.dataset.messageMenu=String(m.id);
+      menu.title="Действия сообщения";menu.setAttribute("aria-label","Действия сообщения");menu.setAttribute("aria-haspopup","dialog");meta.append(menu);
+    }
     if(m.text){
-      const copy=node("button","⧉","quiet message-copy");copy.type="button";copy.dataset.copy=String(m.id);
-      copy.title="Копировать";copy.setAttribute("aria-label","Копировать текст сообщения");meta.append(copy);
       if(selectionMode){const check=node("button","☐","quiet message-select");check.type="button";check.dataset.selectMessage=String(m.id);check.setAttribute("aria-label","Выбрать текст сообщения");check.setAttribute("aria-pressed","false");meta.append(check);}
     }
     entry.append(meta);root.append(entry);
@@ -964,13 +967,42 @@ async function copyMessage(button){
     if(epoch!==sessionEpoch||seq!==chatSeq)return;
     if(!copied)copied=fallbackCopy(m.text);
     if(copied){
-      el("copy-status").textContent="Текст скопирован.";button.textContent="✓";
+      el("copy-status").textContent="Текст скопирован.";notice("Текст скопирован.");button.textContent="✓";
       button.title="Скопировано";button.setAttribute("aria-label","Текст скопирован");
       setTimeout(()=>{if(button.isConnected){button.textContent="⧉";button.title="Копировать";button.setAttribute("aria-label","Копировать текст сообщения");}},1500);
     }else{
       notice("Буфер обмена недоступен. Выделите текст сообщения вручную.");
     }
   }finally{if(button.isConnected)button.disabled=false;}
+}
+let messageMenu=null;
+const messageMenuMedia=[[".photo-preview","▣ Открыть фото"],["[data-file]","↓ Скачать"],["[data-audio]","▶ Прослушать"],["[data-video]","▶ Смотреть"],["[data-text-preview]","▤ Открыть текст"],["[data-media-preview]","▶ Проверить медиа"]];
+function messageEntry(id){return [...el("messages").querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===id);}
+function closeMessageMenu(restore=true){
+  const id=messageMenu?.id;messageMenu=null;
+  const dialog=el("message-actions");if(dialog.open)dialog.close();el("message-actions-list").replaceChildren();
+  if(restore&&id)messageEntry(id)?.querySelector("[data-message-menu]")?.focus({preventScroll:true});
+}
+function openMessageMenu(id){
+  if(!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const m=rows.find(row=>String(row.id)===id),entry=messageEntry(id);if(!m||!entry)return;
+  closeMessageMenu(false);const root=el("message-actions-list");
+  const action=(kind,label)=>{const b=node("button",label,"quiet");b.type="button";b.dataset.messageAction=kind;root.append(b);return b;};
+  if(m.text){action("copy","⧉ Копировать текст");action("select","☐ Выбрать сообщение");}
+  for(const [selector,label] of messageMenuMedia){const b=entry.querySelector(selector);if(b&&!b.disabled)action(selector,label);}
+  if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
+  messageMenu={id,epoch:sessionEpoch,seq:chatSeq};el("message-actions").showModal();root.firstElementChild.focus();
+}
+function messageMenuAction(e){
+  const b=e.target.closest("[data-message-action]"),saved=messageMenu;if(!b||!saved)return;
+  const {id,epoch,seq}=saved,kind=b.dataset.messageAction;
+  if(epoch!==sessionEpoch||seq!==chatSeq||!peer||phase!=="linked"){closeMessageMenu(false);return;}
+  const m=rows.find(row=>String(row.id)===id);
+  if(!m){closeMessageMenu(false);return;}
+  if(kind==="copy"&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b);return;}
+  if(kind==="select"&&m.text){closeMessageMenu();if(!selectionMode)setSelection(true);selectedMessages.add(id);paintSelection();messageEntry(id)?.querySelector("[data-select-message]")?.focus({preventScroll:true});return;}
+  const valid=messageMenuMedia.some(([selector])=>selector===kind),target=valid&&messageEntry(id)?.querySelector(kind);
+  closeMessageMenu();if(target&&!target.disabled)target.click();
 }
 function mediaRecords(){
   const entries=new Map(Array.from(el("messages").querySelectorAll("[data-message-id]")).map(n=>[n.dataset.messageId,n]));
@@ -1211,7 +1243,7 @@ function setupPrivacy(){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
@@ -1254,7 +1286,7 @@ async function select(id,keyboard=false){
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
+  el("copy-status").textContent="";resetSelection();closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
   pushBrowserChatMarker();paintRoomIdentity(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
@@ -1264,7 +1296,7 @@ function back(restoreFocus=false){
   browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
+  el("copy-status").textContent="";resetSelection();closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(focusSearchOnBack){focusSearchOnBack=false;if(phase==="linked")el("search").focus({preventScroll:true});}
   else if(restoreFocus&&phase==="linked"){
@@ -1616,11 +1648,25 @@ el("privacy-cover").addEventListener("close",()=>{if(!el("privacy-cover").open)d
 el("text-viewer-close").addEventListener("click",()=>closeTextViewer());
 el("text-viewer").addEventListener("cancel",e=>{e.preventDefault();closeTextViewer();});
 el("text-viewer").addEventListener("click",e=>{if(e.target===el("text-viewer"))closeTextViewer();});
+el("message-actions-close").addEventListener("click",()=>closeMessageMenu());
+el("message-actions").addEventListener("cancel",e=>{e.preventDefault();closeMessageMenu();});
+el("message-actions").addEventListener("click",e=>{if(e.target===el("message-actions"))closeMessageMenu();});
+el("message-actions-list").addEventListener("click",messageMenuAction);
+el("messages").addEventListener("contextmenu",e=>{
+  const entry=e.target.closest("[data-message-id]");
+  if(!entry||e.target.closest("a,button,input,textarea")||getSelection()?.toString())return;
+  if(!entry.querySelector("[data-message-menu]"))return;
+  e.preventDefault();openMessageMenu(entry.dataset.messageId);
+});
+el("messages").addEventListener("keydown",e=>{
+  const menu=e.target.closest("[data-message-menu]");
+  if(menu&&(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10")){e.preventDefault();openMessageMenu(menu.dataset.messageMenu);}
+});
 el("messages").addEventListener("click",async(e)=>{
+  const menu=e.target.closest("[data-message-menu]");if(menu){openMessageMenu(menu.dataset.messageMenu);return;}
   const choice=e.target.closest("[data-select-message]");if(choice){
     if(!selectionMode||selectionBusy)return;const id=choice.dataset.selectMessage;if(selectedMessages.has(id))selectedMessages.delete(id);else selectedMessages.add(id);paintSelection();return;
   }
-  const copy=e.target.closest("[data-copy]");if(copy){if(!copy.disabled)await copyMessage(copy);return;}
   const photo=e.target.closest(".photo-preview");if(photo&&!photo.disabled){openPhotoViewer(photo.dataset.pictureKey);return;}
   const b=e.target.closest("[data-file],[data-audio],[data-video],[data-media-preview],[data-text-preview]");if(!b||!peer||b.disabled||downloadTask||phase!=="linked")return;
   const task={epoch:sessionEpoch,origin:apiOrigin,id:peer,seq:chatSeq,mid:b.dataset.file||b.dataset.audio||b.dataset.video||b.dataset.mediaPreview||b.dataset.textPreview,audio:!!b.dataset.audio,video:!!b.dataset.video,generic:!!b.dataset.mediaPreview,text:!!b.dataset.textPreview,controller:new AbortController()};
