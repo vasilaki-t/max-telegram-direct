@@ -13,7 +13,7 @@ let dialogFilter="all";
 let lastSync=0,syncProblem=false,syncManual=false;
 let viewerKey=null,downloadTask=null,mediaFilter="all",mediaRenderKey="";
 const fileLimit=20*1024*1024;
-const drafts=new Map(), pending=new Map();
+const drafts=new Map(), pending=new Map(), favorites=new Set();
 const pictureCache=new Map(), pictureJobs=new Map();
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
 const dateFormat=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"});
@@ -468,28 +468,33 @@ function renderDialogs(){
   const root=el("dialogs");
   const unreadCount=dialogs.filter(d=>d.unread>0).length;
   const draftCount=dialogs.filter(d=>hasDraft(d.id)).length;
+  const favoriteCount=dialogs.filter(d=>favorites.has(d.id)).length;
   for(const b of el("dialog-filters").querySelectorAll("[data-filter]")){
-    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:null;
-    const label=f==="all"?"Все":f==="unread"?"Новые":"Черновики";
+    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:f==="favorite"?favoriteCount:null;
+    const label=f==="all"?"Все":f==="unread"?"Новые":f==="favorite"?"★":"Черновики";
     b.textContent=label+(count?" ("+count+")":"");
     b.setAttribute("aria-pressed",String(f===dialogFilter));
   }
   const list=dialogs.filter(d=>(!term||d.title.toLocaleLowerCase("ru").includes(term))&&
-    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)));
-  const key=JSON.stringify([term,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id)])]);
+    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
+  const key=JSON.stringify([term,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
   if(key===dialogRenderKey)return;
-  dialogRenderKey=key;const focus=document.activeElement?.dataset?.peer;
+  dialogRenderKey=key;const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite;
   forgetPictureNodes(root);root.replaceChildren();
   for(const d of list){
-    const li=node("li"), btn=node("button");
+    const li=node("li",undefined,"dialog-row"), btn=node("button",undefined,"dialog-open");
     btn.type="button";btn.dataset.peer=d.id;btn.setAttribute("aria-current",String(d.id===peer));
     btn.append(avatar(d),node("strong",d.title));
     if(d.unread>0)btn.append(node("small",String(d.unread),"badge"));
     btn.append(node("span",hasDraft(d.id)?"Черновик":d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)?" draft-indicator":"")));
-    li.append(btn);root.append(li);
+    const star=node("button",favorites.has(d.id)?"★":"☆","dialog-star");
+    star.type="button";star.dataset.favorite=d.id;star.setAttribute("aria-pressed",String(favorites.has(d.id)));
+    star.title=(favorites.has(d.id)?"Убрать из избранного: ":"В избранное до выхода: ")+d.title;star.setAttribute("aria-label",star.title);
+    li.append(btn,star);root.append(li);
   }
-  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":"Нет недавних диалогов","fine"));
+  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":dialogFilter==="favorite"?"Нет избранных чатов. Нажмите ☆ рядом с чатом.":"Нет недавних диалогов","fine"));
   if(focus)Array.from(root.querySelectorAll("[data-peer]")).find(b=>b.dataset.peer===focus)?.focus({preventScroll:true});
+  else if(starFocus)(Array.from(root.querySelectorAll("[data-favorite]")).find(b=>b.dataset.favorite===starFocus)||el("dialog-filters").querySelector('[data-filter="favorite"]'))?.focus({preventScroll:true});
 }
 async function listDialogs(){
   const next=checkedDialogs(await api("dialogs"));dialogs=next;lastList=Date.now();renderDialogs();
@@ -771,7 +776,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];dialogFilter="all";back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
+function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -926,7 +931,12 @@ el("unlink").addEventListener("click",async()=>{
 });
 function dialogButtons(){return Array.from(el("dialogs").querySelectorAll("[data-peer]"));}
 function focusDialog(button){if(button){button.focus();button.scrollIntoView({block:"nearest"});}}
-el("dialogs").addEventListener("click",e=>{const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer,e.detail===0);});
+el("dialogs").addEventListener("click",e=>{
+  const star=e.target.closest("[data-favorite]");
+  if(star){const id=star.dataset.favorite;if(!dialogs.some(d=>d.id===id))return;
+    if(favorites.has(id))favorites.delete(id);else favorites.add(id);renderDialogs();return;}
+  const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer,e.detail===0);
+});
 el("dialogs").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
   const b=e.target.closest("[data-peer]");if(!b)return;

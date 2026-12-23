@@ -1,0 +1,1075 @@
+"use strict";
+const el=(id)=>document.getElementById(id);
+const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
+let standaloneEnabled=false,browserMode=false,browserSession=false;
+let uiTheme="auto",textSize="normal";
+let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
+let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
+let unreadWhileBrowsing=0,dialogRenderKey="",roomAvatarKey="";
+let historyTail=Promise.resolve(),historyController=null;
+let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0;
+let dialogFilter="all";
+let lastSync=0,syncProblem=false,syncManual=false;
+let viewerKey=null,downloadTask=null,mediaFilter="all",mediaRenderKey="";
+const fileLimit=20*1024*1024;
+const drafts=new Map(), pending=new Map(), favorites=new Set();
+const pictureCache=new Map(), pictureJobs=new Map();
+let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
+const dateFormat=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"});
+const dayFormat=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"});
+function localDay(d){
+  return d&&!Number.isNaN(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"):"";
+}
+function calendarLabel(d,now){
+  if(localDay(d)===localDay(now))return "Сегодня";
+  const yesterday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
+  return localDay(d)===localDay(yesterday)?"Вчера":dayFormat.format(d);
+}
+const show=(id,on)=>{el(id).hidden=!on;};
+const themeMedia=window.matchMedia?.("(prefers-color-scheme: dark)");
+function applyTheme(next,save=false){
+  uiTheme=["auto","light","dark"].includes(next)?next:"auto";
+  if(uiTheme==="auto")delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme=uiTheme;
+  const dark=uiTheme==="dark"||(uiTheme==="auto"&&themeMedia?.matches);
+  const label={auto:"системная",light:"светлая",dark:"тёмная"}[uiTheme];
+  const button=el("theme-toggle");
+  button.textContent={auto:"◐",light:"☀",dark:"☾"}[uiTheme];
+  button.title="Тема: "+label+". Нажмите для переключения";
+  button.setAttribute("aria-label",button.title);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content",dark?"#182832":"#0a6297");
+  if(save)try{localStorage.setItem("max-ui-theme",uiTheme);}catch{}
+}
+function setupTheme(){
+  let saved="auto";try{saved=localStorage.getItem("max-ui-theme")||"auto";}catch{}
+  applyTheme(saved);
+  el("theme-toggle").addEventListener("click",()=>applyTheme({auto:"light",light:"dark",dark:"auto"}[uiTheme],true));
+  themeMedia?.addEventListener?.("change",()=>{if(uiTheme==="auto")applyTheme("auto");});
+}
+function applyTextSize(next,save=false){
+  const rail=el("timeline"),bottom=!!peer&&nearLatest();
+  const top=rail.getBoundingClientRect().top;
+  const anchor=peer&&!bottom?[...el("messages").children].find(n=>n.getBoundingClientRect().bottom>top):null;
+  const offset=anchor?anchor.getBoundingClientRect().top-top:0;
+  textSize=["normal","large","larger"].includes(next)?next:"normal";
+  if(textSize==="normal")delete document.documentElement.dataset.textSize;
+  else document.documentElement.dataset.textSize=textSize;
+  const button=el("text-size"),label={normal:"обычный",large:"крупный",larger:"очень крупный"}[textSize];
+  button.textContent={normal:"Аа",large:"А+",larger:"А++"}[textSize];
+  button.title="Размер текста: "+label+". Нажмите для переключения";
+  button.setAttribute("aria-label",button.title);
+  sizeComposer();
+  if(bottom)rail.scrollTop=rail.scrollHeight;
+  else if(anchor)rail.scrollTop+=anchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-offset;
+  if(save)try{localStorage.setItem("max-ui-text-size",textSize);}catch{}
+}
+function setupTextSize(){
+  let saved="normal";try{saved=localStorage.getItem("max-ui-text-size")||"normal";}catch{}
+  applyTextSize(saved);
+  el("text-size").addEventListener("click",()=>applyTextSize({normal:"large",large:"larger",larger:"normal"}[textSize],true));
+}
+function notice(text=""){el("banner-text").textContent=text;show("banner",!!text);}
+function apiUrl(path){return apiOrigin+"/api/"+path;}
+function apiCredentials(){return apiOrigin===location.origin?"same-origin":"omit";}
+function staleRequest(){const e=new Error("Запрос относится к закрытому сеансу.");e.stale=true;return e;}
+function checkSession(epoch,origin){if(epoch!==sessionEpoch||origin!==apiOrigin)throw staleRequest();}
+function malformedData(){return new Error("Сервер вернул неожиданные данные. Попробуйте обновить позже.");}
+function record(value){return value!==null&&typeof value==="object"&&!Array.isArray(value);}
+function optionalText(value){if(value==null)return "";if(typeof value!=="string")throw malformedData();return value;}
+function optionalIdentifier(value,cacheOnly=false){
+  if(value==null||value==="")return null;
+  if(typeof value==="string"||Number.isSafeInteger(value)||(cacheOnly&&typeof value==="number"&&Number.isFinite(value)))return String(value);
+  throw malformedData();
+}
+function checkedDialogs(data){
+  if(!Array.isArray(data.dialogs)||data.dialogs.length>2000)throw malformedData();
+  const ids=new Set();
+  return data.dialogs.map(d=>{
+    if(!record(d))throw malformedData();
+    const id=optionalIdentifier(d.id);
+    if(!id||! /^-?[0-9]{1,20}$/.test(id)||ids.has(id))throw malformedData();
+    ids.add(id);
+    if(d.unread!=null&&(!Number.isSafeInteger(d.unread)||d.unread<0))throw malformedData();
+    return {...d,id,title:optionalText(d.title)||"Чат Telegram",preview:optionalText(d.preview),unread:d.unread??0,avatar_id:optionalIdentifier(d.avatar_id,true)};
+  });
+}
+function checkedHistory(data){
+  if(!Array.isArray(data.messages)||data.messages.length>2000||typeof data.older!=="boolean")throw malformedData();
+  const ids=new Set();
+  const messages=data.messages.map(m=>{
+    if(!record(m))throw malformedData();
+    const id=typeof m.id==="string"&&/^[0-9]+$/.test(m.id)?Number(m.id):m.id;
+    if(!Number.isSafeInteger(id)||id<=0||ids.has(id))throw malformedData();
+    ids.add(id);
+    if(m.out!=null&&typeof m.out!=="boolean")throw malformedData();
+    let media=null;
+    if(m.media!=null){
+      if(!record(m.media))throw malformedData();
+      if(m.media.download!=null&&typeof m.media.download!=="boolean")throw malformedData();
+      media={...m.media,label:optionalText(m.media.label),download:m.media.download===true,image_id:optionalIdentifier(m.media.image_id,true)};
+    }
+    return {...m,id,text:optionalText(m.text),out:m.out===true,at:optionalText(m.at),sender_name:optionalText(m.sender_name),media};
+  });
+  messages.sort((a,b)=>a.id-b.id);
+  return {messages,older:data.older};
+}
+function clearLinkedData(){
+  // Keep the verified web entry session, but invalidate every in-flight chat
+  // request and erase data from a disconnected Telegram account.
+  sessionEpoch++;busy=false;bg=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
+  lastSync=0;syncProblem=false;syncManual=false;
+  reset();
+}
+function invalidateAuth(){
+  access="";accessOrigin="";booted=false;phase="idle";
+  clearLinkedData();gate({phase:"idle"});
+}
+function launchData(){
+  const bridge=globalThis.WebApp?.initData;
+  if(typeof bridge==="string"&&bridge)return bridge;
+  function fromHash(hash){
+    const values=new URLSearchParams(hash.replace(/^#/,"")).getAll("WebAppData");
+    return values.length===1?values[0]:"";
+  }
+  const current=fromHash(location.hash);
+  if(current)return current;
+  try{
+    const navigation=performance.getEntriesByType("navigation")[0];
+    return navigation?fromHash(new URL(navigation.name).hash):"";
+  }catch{return "";}
+}
+function showBrowserEntry(){
+  booted=false;show("workspace",false);show("sync-bar",false);show("gate",true);
+  show("link",false);show("retry-load",false);show("direct-load",false);
+  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);
+  show("open-browser-client",false);show("standalone-status",false);
+  show("browser-auth-panel",true);el("gate-title").textContent="Вход в Telegram";
+  el("gate-copy").textContent="Приватный клиент в браузере. MAX не требуется.";
+}
+function showMaxLaunch(){
+  const link=el("open-in-max");
+  if(!link?.getAttribute("href"))return false;
+  notice();booted=false;
+  show("workspace",false);show("sync-bar",false);show("gate",true);show("link",false);show("retry-load",false);
+  if(el("direct-load"))show("direct-load",false);
+  el("gate-title").textContent="Вход в Telegram";
+  el("gate-copy").textContent="Откройте Telegram напрямую или используйте MAX.";
+  const direct=el("open-browser-client");
+  const available=standaloneEnabled&&apiOrigin!==location.origin;
+  if(available)direct.href=new URL("/",apiOrigin).href;else direct.removeAttribute("href");
+  show("open-browser-client",available);
+  el("standalone-status").textContent=available?"Вход в отдельный клиент на приватном сервере, без MAX.":"Отдельный вход без MAX ещё не включён на сервере.";
+  show("standalone-status",true);
+  show("open-in-max",true);show("open-web-max",true);show("browser-entry-help",true);
+  return true;
+}
+function timeoutSignal(ms){
+  if(typeof AbortSignal.timeout==="function")return AbortSignal.timeout(ms);
+  const controller=new AbortController();setTimeout(()=>controller.abort(),ms);return controller.signal;
+}
+async function configureApi(){
+  const link=document.querySelector('meta[name="api-origin-config"]');
+  if(!link)return;
+  const configUrl=new URL(link.content,location.href);configUrl.searchParams.set("v",String(Date.now()));
+  const response=await fetch(configUrl.href,{cache:"no-store",credentials:"omit",signal:timeoutSignal(15000)});
+  if(!response.ok)throw new Error("Сервер Telegram временно недоступен. Откройте приложение позже.");
+  const config=await response.json(), candidate=new URL(config.apiOrigin);
+  if(candidate.protocol!=="https:"||(candidate.origin!=="https://max.vasilaki.ru"&&!candidate.hostname.endsWith(".trycloudflare.com"))||candidate.origin!==config.apiOrigin)
+    throw new Error("Не удалось проверить адрес сервера Telegram.");
+  if(access&&accessOrigin!==candidate.origin)invalidateAuth();
+  apiOrigin=candidate.origin;
+}
+async function api(path,method="GET",data,signal){
+  const epoch=sessionEpoch,origin=apiOrigin;
+  const hdr={Accept:"application/json"};
+  if(access){if(accessOrigin!==origin)throw staleRequest();hdr.Authorization="Bearer "+access;}
+  if(method==="POST")hdr["Content-Type"]="application/json";
+  let r;
+  try{r=await fetch(apiUrl(path),{method,headers:hdr,credentials:apiCredentials(),cache:"no-store",signal:signal??timeoutSignal(28000),...(method==="POST"?{body:JSON.stringify(data??{})}:{})});}
+  catch{checkSession(epoch,origin);throw new Error("Не удалось связаться с сервером Telegram. Попробуйте ещё раз.");}
+  checkSession(epoch,origin);
+  if(!r.ok){
+    let msg="Не удалось выполнить запрос.";
+    try{msg=(await r.json()).detail??msg;}catch{}
+    checkSession(epoch,origin);
+    const retry=r.headers.get("Retry-After");
+    const e=new Error(typeof msg==="string"?msg:"Проверьте данные запроса.");
+    e.status=r.status;e.retry=r.status===429?Math.max(1,Number(retry)||15):0;throw e;
+  }
+  let result;
+  try{result=await r.json();}catch{checkSession(epoch,origin);throw malformedData();}
+  checkSession(epoch,origin);if(!record(result))throw malformedData();return result;
+}
+function handle(e){
+  if(e.stale)return;
+  if(e.status===401 && booted){
+    invalidateAuth();el("link").disabled=true;
+    if(launchData()){show("retry-load",true);el("link").textContent="Сеанс истёк";}
+    else if(browserMode&&standaloneEnabled&&apiOrigin===location.origin)showBrowserEntry();else showMaxLaunch();
+    notice("Сеанс истёк. Повторите вход.");return;
+  }
+  if(e.status===429 && e.retry)blockedUntil=Date.now()+e.retry*1000;
+  notice(e.message);
+}
+function gate(data){
+  if(!record(data)||!["idle","linked","qr","password","other","expired","failed"].includes(data.phase))throw malformedData();
+  const wasLinked=phase==="linked";phase=data.phase;
+  const linked=phase==="linked", qr=phase==="qr", password=phase==="password";
+  if(wasLinked&&!linked)clearLinkedData();
+  show("workspace",linked);show("gate",!linked);show("unlink",linked&&!demo);paintSync();
+  if(!linked)show("notify",false);
+  show("qr-panel",qr);show("password-panel",password);show("cancel",qr||password);show("link",!linked&&!qr&&!password);
+  el("link").disabled=!booted||phase==="other";
+  el("link").textContent=demo?"Открыть демочаты":phase==="expired"||phase==="failed"?"Получить новый QR":"Показать QR-код";
+  el("gate-title").textContent=demo?"Попробуйте клиент":password?"Двухэтапная проверка":"Подключите Telegram";
+  if(demo)el("gate-copy").textContent="Здесь только вымышленные чаты. Вход в Telegram и отправка наружу отключены.";
+  else if(phase==="other")el("gate-copy").textContent="Подключение уже идёт в другом окне.";
+  else el("gate-copy").textContent="Сообщения отправляются в ваш Telegram. Они не пересылаются в чаты MAX.";
+  if(qr&&typeof data.qr==="string"&&data.qr.startsWith("data:image/png;base64,")){
+    if(el("qr").getAttribute("src")!==data.qr)el("qr").src=data.qr;
+    el("expiry").textContent="Код действует ещё "+data.seconds+" с";
+  }else el("qr").removeAttribute("src");
+  if(!password)el("password").value="";
+}
+function route(id){return "dialogs/"+encodeURIComponent(id);}
+function visibleHeight(){
+  const viewport=window.visualViewport;
+  if(viewport&&Math.abs(viewport.scale-1)<0.01&&Number.isFinite(viewport.height)&&viewport.height>=160)return Math.round(viewport.height);
+  return null;
+}
+function fitViewport(){
+  const app=el("app"),rail=el("timeline"),atBottom=!!peer&&nearLatest();
+  const height=visibleHeight();
+  if(height!==null)app.style.setProperty("--visible-height",height+"px");
+  else app.style.removeProperty("--visible-height");
+  sizeComposer();
+  if(atBottom)rail.scrollTop=rail.scrollHeight;
+  updateJump();
+}
+function sizeComposer(){
+  const field=el("write"),rail=el("timeline");
+  if(!field.getClientRects().length)return;
+  const atBottom=nearLatest(),selectionTop=field.scrollTop;
+  field.style.height="auto";
+  const limit=Math.max(44,Math.floor((visibleHeight()??window.innerHeight)*0.25));
+  field.style.height=Math.min(limit,Math.max(44,field.scrollHeight+2))+"px";
+  field.scrollTop=selectionTop;
+  if(atBottom)rail.scrollTop=rail.scrollHeight;
+}
+function composerState(){
+  const text=el("write").value,p=peer?pending.get(peer):undefined,send=el("send");
+  const status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
+  el("send-status").textContent=status;show("send-status",!!status);
+  send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096;
+  el("composer-count").textContent=text.length+" / 4096";
+  el("composer-count").classList.toggle("near-limit",text.length>=4000);
+  sizeComposer();
+  send.setAttribute("aria-busy",String(p?.status==="sending"));
+  if(peer)rememberDraft(peer,text);
+  renderDialogs();
+}
+const pictureObserver=typeof IntersectionObserver==="function"?new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting)queuePicture(entry.target);
+},{rootMargin:"100px"}):null;
+
+function showPicture(target,url,building=false){
+  if(!url||(!building&&!target.isConnected))return;
+  const img=target.querySelector("img");
+  img.src=url;img.hidden=false;
+  target.querySelector(".image-fallback").hidden=true;
+  if(target.classList.contains("photo-preview")){target.disabled=false;if(viewerKey)paintPhotoViewer();}
+}
+function watchPicture(target,key,path){
+  target.dataset.pictureKey=key;
+  target.dataset.picturePath=path;
+  if(pictureCache.has(key)){
+    const url=pictureCache.get(key);
+    if(url)showPicture(target,url,true);
+  }else if(pictureObserver)pictureObserver.observe(target);
+  else queueMicrotask(()=>queuePicture(target));
+}
+function forgetPictureNodes(root){
+  if(pictureObserver)for(const n of root.querySelectorAll("[data-picture-key]"))pictureObserver.unobserve(n);
+}
+function queuePicture(target){
+  pictureObserver?.unobserve(target);
+  const key=target.dataset.pictureKey;
+  if(pictureCache.has(key)){showPicture(target,pictureCache.get(key));return;}
+  let job=pictureJobs.get(key);
+  if(!job){job={path:target.dataset.picturePath,targets:new Set()};pictureJobs.set(key,job);}
+  job.targets.add(target);
+  void processPictures();
+}
+function savePicture(key,url){
+  pictureCache.set(key,url);
+  while(pictureCache.size>240){
+    const oldest=pictureCache.keys().next().value, oldUrl=pictureCache.get(oldest);
+    if(oldUrl)URL.revokeObjectURL(oldUrl);
+    pictureCache.delete(oldest);
+  }
+}
+async function processPictures(){
+  if(pictureWorker||Date.now()<pictureBlockedUntil)return;
+  pictureWorker=true;
+  try{
+    while(pictureJobs.size){
+      const [key,job]=pictureJobs.entries().next().value;
+      if(!Array.from(job.targets).some(target=>target.isConnected&&target.getClientRects().length)){
+        pictureJobs.delete(key);continue;
+      }
+      const epoch=pictureEpoch,controller=new AbortController();pictureController=controller;
+      const timer=setTimeout(()=>controller.abort(),25000);
+      try{
+        const headers=access&&accessOrigin===apiOrigin?{Authorization:"Bearer "+access}:{};
+        const r=await fetch(apiUrl(job.path),{headers,credentials:apiCredentials(),cache:"no-store",signal:controller.signal});
+        if(epoch!==pictureEpoch)continue;
+        if(r.status===429){
+          pictureBlockedUntil=Date.now()+Math.max(5,Number(r.headers.get("Retry-After"))||60)*1000;
+          clearTimeout(pictureRetry);pictureRetry=setTimeout(()=>void processPictures(),pictureBlockedUntil-Date.now()+100);
+          break;
+        }
+        if(r.status===404||r.status===422)savePicture(key,null);
+        else if(r.ok&&r.headers.get("Content-Type")?.startsWith("image/jpeg")){
+          const blob=await r.blob();
+          if(epoch!==pictureEpoch)continue;
+          const url=URL.createObjectURL(blob);savePicture(key,url);
+          for(const target of job.targets)showPicture(target,url);
+        }
+      }catch{}finally{
+        clearTimeout(timer);pictureController=null;
+        if(pictureJobs.get(key)===job)pictureJobs.delete(key);
+      }
+    }
+  }finally{pictureWorker=false;}
+}
+function clearPictures(){
+  closePhotoViewer(false);pictureEpoch++;pictureController?.abort();clearTimeout(pictureRetry);pictureBlockedUntil=0;
+  pictureJobs.clear();
+  for(const url of pictureCache.values())if(url)URL.revokeObjectURL(url);
+  pictureCache.clear();
+}
+function avatar(d){
+  const initials=d.title.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join("").toLocaleUpperCase("ru")||"?";
+  const wrap=node("span",undefined,"avatar");wrap.setAttribute("aria-hidden","true");
+  const label=node("span",initials,"image-fallback"), img=node("img");img.alt="";img.hidden=true;
+  wrap.append(label,img);
+  if(d.avatar_id)watchPicture(wrap,"avatar:"+d.id+":"+d.avatar_id,route(d.id)+"/avatar");
+  return wrap;
+}
+function roomAvatar(d){
+  const key=d?JSON.stringify([d.id,d.title,d.avatar_id]):"";
+  if(key===roomAvatarKey)return;roomAvatarKey=key;
+  const mount=el("room-avatar");forgetPictureNodes(mount);mount.replaceChildren();
+  if(d)mount.append(avatar(d));
+  mount.hidden=!d;
+}
+function photoPreview(m){
+  const wrap=node("button",undefined,"photo-preview"),img=node("img");img.alt="Фото из Telegram";img.hidden=true;
+  wrap.type="button";wrap.disabled=true;wrap.setAttribute("aria-label","Открыть фото");
+  wrap.append(node("span","Фото","image-fallback"),img);
+  watchPicture(wrap,"photo:"+peer+":"+m.id+":"+m.media.image_id,route(peer)+"/photo/"+m.id);
+  return wrap;
+}
+function availablePhotos(){
+  return rows.filter(m=>m.media?.image_id).map(m=>{
+    const key="photo:"+peer+":"+m.id+":"+m.media.image_id;
+    return {key,url:pictureCache.get(key)};
+  }).filter(p=>!!p.url);
+}
+function paintPhotoViewer(){
+  if(!viewerKey)return;
+  const photos=availablePhotos(),i=photos.findIndex(p=>p.key===viewerKey);
+  if(i<0){closePhotoViewer(false);return;}
+  const img=el("photo-viewer-image");
+  if(img.getAttribute("src")!==photos[i].url)img.src=photos[i].url;
+  el("photo-viewer-count").textContent=(i+1)+" из "+photos.length+" загруженных фото";
+  el("photo-viewer-prev").disabled=i===0;
+  el("photo-viewer-next").disabled=i===photos.length-1;
+  if(el("photo-viewer").open&&document.activeElement?.disabled)el("photo-viewer-close").focus();
+}
+function openPhotoViewer(key){
+  if(phase!=="linked"||!peer||!availablePhotos().some(p=>p.key===key))return;
+  viewerKey=key;paintPhotoViewer();
+  const dialog=el("photo-viewer");
+  if(!dialog.open)dialog.showModal();
+  el("photo-viewer-close").focus();
+}
+function stepPhotoViewer(delta){
+  const photos=availablePhotos(),i=photos.findIndex(p=>p.key===viewerKey);
+  if(i<0||!photos[i+delta])return;
+  viewerKey=photos[i+delta].key;paintPhotoViewer();
+}
+function paintDownloadButtons(){
+  for(const b of el("messages").querySelectorAll("[data-file]")){
+    b.disabled=!!downloadTask;
+    b.setAttribute("aria-busy",String(downloadTask?.mid===b.dataset.file));
+  }
+}
+function downloadNotice(text,active=false){
+  el("download-label").textContent=text;show("download-progress",!!text);show("download-cancel",active);
+}
+function cancelDownload(message=""){
+  const task=downloadTask;downloadTask=null;task?.controller.abort();
+  downloadNotice(message);paintDownloadButtons();
+}
+function checkDownload(task){
+  checkSession(task.epoch,task.origin);
+  if(downloadTask!==task||task.seq!==chatSeq||task.id!==peer||task.controller.signal.aborted)throw staleRequest();
+}
+function downloadFilename(header,label){
+  let name="";
+  const encoded=header?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  if(encoded)try{name=decodeURIComponent(encoded);}catch{}
+  if(!name)name=header?.match(/filename="?([^";]+)"?/i)?.[1]||"";
+  if(!name&&typeof label==="string"&&/\.[a-z0-9]{1,10}$/i.test(label))name=label;
+  name=name.replace(/[\/\\<>:"|?*\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,"_").trim().replace(/^\.+/,"").slice(0,160);
+  return name||"telegram.bin";
+}
+async function boundedFile(response,task){
+  const raw=response.headers.get("Content-Length");
+  const declared=raw&&/^\d+$/.test(raw)?Number(raw):null;
+  if(declared!==null&&declared>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+  if(!response.body){
+    if(declared===null)throw new Error("Не удалось проверить размер вложения.");
+    const blob=await response.blob();checkDownload(task);
+    if(blob.size>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+    return new Blob([blob],{type:"application/octet-stream"});
+  }
+  const reader=response.body.getReader(),chunks=[];let size=0,last=0;
+  try{
+    while(true){
+      const {value,done}=await reader.read();checkDownload(task);
+      if(done)break;
+      size+=value.byteLength;
+      if(size>fileLimit)throw new Error("Вложения доступны до 20 МБ.");
+      chunks.push(value);
+      if(Date.now()-last>250){
+        const progress=declared>0?Math.min(100,Math.round(size/declared*100))+"%":Math.max(1,Math.round(size/1024))+" КБ";
+        downloadNotice("Загрузка: "+progress,true);last=Date.now();
+      }
+    }
+    return new Blob(chunks,{type:"application/octet-stream"});
+  }catch(e){void reader.cancel().catch(()=>{});throw e;}
+  finally{reader.releaseLock();}
+}
+function closePhotoViewer(restoreFocus=true){
+  const key=viewerKey;viewerKey=null;
+  const dialog=el("photo-viewer");if(dialog.open)dialog.close();
+  el("photo-viewer-image").removeAttribute("src");
+  if(restoreFocus&&key)Array.from(el("messages").querySelectorAll(".photo-preview")).find(b=>b.dataset.pictureKey===key)?.focus({preventScroll:true});
+}
+function rememberDraft(id,text){
+  if(text)drafts.set(id,text);else drafts.delete(id);
+}
+function hasDraft(id){return !!drafts.get(id)?.trim();}
+function renderDialogs(){
+  const term=el("search").value.trim().toLocaleLowerCase("ru");
+  const root=el("dialogs");
+  const unreadCount=dialogs.filter(d=>d.unread>0).length;
+  const draftCount=dialogs.filter(d=>hasDraft(d.id)).length;
+  const favoriteCount=dialogs.filter(d=>favorites.has(d.id)).length;
+  for(const b of el("dialog-filters").querySelectorAll("[data-filter]")){
+    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:f==="favorite"?favoriteCount:null;
+    const label=f==="all"?"Все":f==="unread"?"Новые":f==="favorite"?"★":"Черновики";
+    b.textContent=label+(count?" ("+count+")":"");
+    b.setAttribute("aria-pressed",String(f===dialogFilter));
+  }
+  const list=dialogs.filter(d=>(!term||d.title.toLocaleLowerCase("ru").includes(term))&&
+    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
+  const key=JSON.stringify([term,dialogFilter,peer,list.map(d=>[d.id,d.title,d.preview,d.unread,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
+  if(key===dialogRenderKey)return;
+  dialogRenderKey=key;const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite;
+  forgetPictureNodes(root);root.replaceChildren();
+  for(const d of list){
+    const li=node("li",undefined,"dialog-row"), btn=node("button",undefined,"dialog-open");
+    btn.type="button";btn.dataset.peer=d.id;btn.setAttribute("aria-current",String(d.id===peer));
+    btn.append(avatar(d),node("strong",d.title));
+    if(d.unread>0)btn.append(node("small",String(d.unread),"badge"));
+    btn.append(node("span",hasDraft(d.id)?"Черновик":d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)?" draft-indicator":"")));
+    const star=node("button",favorites.has(d.id)?"★":"☆","dialog-star");
+    star.type="button";star.dataset.favorite=d.id;star.setAttribute("aria-pressed",String(favorites.has(d.id)));
+    star.title=(favorites.has(d.id)?"Убрать из избранного: ":"В избранное до выхода: ")+d.title;star.setAttribute("aria-label",star.title);
+    li.append(btn,star);root.append(li);
+  }
+  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":dialogFilter==="favorite"?"Нет избранных чатов. Нажмите ☆ рядом с чатом.":"Нет недавних диалогов","fine"));
+  if(focus)Array.from(root.querySelectorAll("[data-peer]")).find(b=>b.dataset.peer===focus)?.focus({preventScroll:true});
+  else if(starFocus)(Array.from(root.querySelectorAll("[data-favorite]")).find(b=>b.dataset.favorite===starFocus)||el("dialog-filters").querySelector('[data-filter="favorite"]'))?.focus({preventScroll:true});
+}
+async function listDialogs(){
+  const next=checkedDialogs(await api("dialogs"));dialogs=next;lastList=Date.now();renderDialogs();
+  if(peer)roomAvatar(dialogs.find(d=>d.id===peer));
+}
+function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
+function updateJump(){
+  const b=el("jump-latest"),rail=el("timeline");
+  const distance=rail.scrollHeight-rail.scrollTop-rail.clientHeight;
+  // Keep the return-to-end shortcut available even when no newer messages
+  // arrived. Hysteresis prevents layout changes from toggling it repeatedly.
+  const showJump=!!peer&&rows.length>0&&(unreadWhileBrowsing>0||distance>(b.hidden?160:65));
+  show("jump-latest",showJump);
+  b.textContent=unreadWhileBrowsing?"↓ Новые сообщения: "+unreadWhileBrowsing:"↓ К последним сообщениям";
+}
+function toLatest(){el("timeline").scrollTop=el("timeline").scrollHeight;unreadWhileBrowsing=0;updateJump();}
+function messageText(text){
+  const box=node("div",undefined,"message-text");
+  // Only explicit HTTP(S) URLs, never HTML or other schemes. Keep exact text
+  // and punctuation, and do not fetch previews or load tracking resources.
+  const pattern=/https?:\/\/[^\s<>"'\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/gi;
+  let offset=0;
+  for(const match of text.matchAll(pattern)){
+    const start=match.index,raw=match[0];
+    if(start&&/[\p{L}\p{N}_:/]/u.test(text[start-1]))continue;
+    let visible=raw.replace(/[.,!?;:]+$/,"");
+    const pairs=[[")","("],["]","["],["}","{"]];
+    for(const [end,begin] of pairs){
+      while(visible.endsWith(end)&&visible.split(end).length>visible.split(begin).length)visible=visible.slice(0,-1);
+    }
+    let url;
+    try{url=new URL(visible);}catch{continue;}
+    if(!["http:","https:"].includes(url.protocol)||!url.hostname||url.username||url.password||visible.includes("\\"))continue;
+    box.append(document.createTextNode(text.slice(offset,start)));
+    const link=node("a",visible,"message-link");link.href=url.href;link.target="_blank";
+    link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.title=url.hostname+" · открыть ссылку";
+    box.append(link);offset=start+visible.length;
+  }
+  box.append(document.createTextNode(text.slice(offset)));return box;
+}
+function selectedUnreadCount(){return dialogs.find(d=>d.id===peer)?.unread??0;}
+function unreadBoundary(){
+  const count=selectedUnreadCount(),incoming=rows.filter(m=>!m.out);
+  if(!count||!incoming.length)return null;
+  return {id:incoming[Math.max(0,incoming.length-count)].id,count,partial:count>incoming.length};
+}
+function jumpUnread(){
+  const target=el("messages").querySelector(".unread-divider");if(!target)return;
+  const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;
+}
+function renderMessages({anchor=false,forceBottom=false}={}){
+  const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
+  const wasBottom=height-pos-rail.clientHeight<65;
+  forgetPictureNodes(root);root.replaceChildren();
+  const now=new Date(),unread=unreadBoundary();lastRenderedDay=localDay(now);renderedUnreadCount=selectedUnreadCount();let previousDay="";
+  show("jump-unread",!!unread);el("jump-unread").textContent=unread?"К непрочитанным ("+unread.count+")":"К непрочитанным";
+  for(const m of rows){
+    const date=m.at?new Date(m.at):null,dateKey=localDay(date);
+    if(dateKey&&dateKey!==previousDay){
+      const separator=node("li",undefined,"day-divider"),stamp=node("time",calendarLabel(date,now));
+      stamp.dateTime=dateKey;stamp.title=dayFormat.format(date);separator.append(stamp);root.append(separator);
+      previousDay=dateKey;
+    }
+    if(unread&&m.id===unread.id){
+      const label=unread.partial?"Непрочитанных больше, чем загружено":"Непрочитанные сообщения";
+      root.append(node("li",label,"unread-divider"));
+    }
+    const entry=node("li",undefined,m.out?"mine":"");
+    entry.dataset.messageId=String(m.id);
+    if(m.media?.image_id)entry.append(photoPreview(m));
+    if(m.text)entry.append(messageText(m.text));
+    if(m.media){
+      const name=m.media.label||"Вложение";
+      if(m.media.download){
+        const b=node("button","↓ "+name,"quiet");b.type="button";b.dataset.file=String(m.id);entry.append(b);
+      }else entry.append(node("small",name+" · просмотр в Telegram"));
+    }
+    const time=dateKey?dateFormat.format(date):"";
+    const meta=node("div",undefined,"message-meta");
+    meta.append(node("small",[m.out?"Вы":m.sender_name||"",time].filter(Boolean).join(" · ")));
+    if(m.text){
+      const copy=node("button","⧉","quiet message-copy");copy.type="button";copy.dataset.copy=String(m.id);
+      copy.title="Копировать";copy.setAttribute("aria-label","Копировать текст сообщения");meta.append(copy);
+    }
+    entry.append(meta);root.append(entry);
+  }
+  el("blank").textContent=peer?"Нет сообщений":"Откройте диалог, чтобы увидеть историю.";
+  show("blank",!rows.length);show("older",!!peer&&older&&rows.length<240);
+  show("history-limit",!!peer&&older&&rows.length>=240);
+  rail.scrollTop=anchor?pos+rail.scrollHeight-height:(forceBottom||wasBottom?rail.scrollHeight:pos);
+  if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
+  updateMessageSearch(false);paintPhotoViewer();paintDownloadButtons();paintMediaBrowser();
+}
+function fallbackCopy(text){
+  const helper=node("textarea",undefined,"clipboard-helper"),focused=document.activeElement;
+  helper.value=text;helper.readOnly=true;helper.setAttribute("aria-hidden","true");
+  document.body.append(helper);helper.focus({preventScroll:true});helper.select();
+  try{return document.execCommand("copy")===true;}
+  catch{return false;}
+  finally{helper.remove();if(focused?.isConnected)focused.focus({preventScroll:true});}
+}
+async function copyMessage(button){
+  if(phase!=="linked"||!peer)return;
+  const m=rows.find(row=>String(row.id)===button.dataset.copy);
+  if(!m?.text)return;
+  const epoch=sessionEpoch,seq=chatSeq;let copied=false;
+  button.disabled=true;
+  try{
+    if(navigator.clipboard?.writeText){
+      try{await navigator.clipboard.writeText(m.text);copied=true;}catch{}
+    }
+    if(epoch!==sessionEpoch||seq!==chatSeq)return;
+    if(!copied)copied=fallbackCopy(m.text);
+    if(copied){
+      el("copy-status").textContent="Текст скопирован.";button.textContent="✓";
+      button.title="Скопировано";button.setAttribute("aria-label","Текст скопирован");
+      setTimeout(()=>{if(button.isConnected){button.textContent="⧉";button.title="Копировать";button.setAttribute("aria-label","Копировать текст сообщения");}},1500);
+    }else{
+      notice("Буфер обмена недоступен. Выделите текст сообщения вручную.");
+    }
+  }finally{if(button.isConnected)button.disabled=false;}
+}
+function mediaRecords(){
+  const entries=new Map(Array.from(el("messages").querySelectorAll("[data-message-id]")).map(n=>[n.dataset.messageId,n]));
+  return rows.map(m=>{
+    const categories=[],links=entries.get(String(m.id))?.querySelectorAll(".message-link");
+    if(m.media?.image_id)categories.push("photo");else if(m.media)categories.push("file");
+    if(links?.length)categories.push("link");
+    const label=m.media?.label||(m.media?.image_id?"Фото":m.media?"Вложение":links?.[0]?.textContent||"");
+    const date=m.at?new Date(m.at):null;
+    return {id:String(m.id),categories,label,day:localDay(date)?dayFormat.format(date):""};
+  }).filter(item=>item.categories.length).reverse();
+}
+function paintMediaBrowser(){
+  if(!el("media-browser").open)return;
+  const items=mediaRecords();
+  const matches=items.filter(item=>mediaFilter==="all"||item.categories.includes(mediaFilter));
+  const key=JSON.stringify([mediaFilter,items]);if(key===mediaRenderKey)return;mediaRenderKey=key;
+  for(const b of el("media-filters").querySelectorAll("[data-media-filter]")){
+    const f=b.dataset.mediaFilter, count=f==="all"?items.length:items.filter(item=>item.categories.includes(f)).length;
+    const name={all:"Все",photo:"Фото",file:"Файлы",link:"Ссылки"}[f];
+    b.textContent=name+" ("+count+")";b.setAttribute("aria-pressed",String(f===mediaFilter));
+  }
+  el("media-count").textContent=matches.length+" · только в загруженной истории";
+  const root=el("media-list");root.replaceChildren();
+  for(const item of matches){
+    const li=node("li"),b=node("button",undefined,"quiet");
+    b.type="button";b.dataset.mediaMessage=item.id;
+    const type=item.categories.map(x=>({photo:"Фото",file:"Вложение",link:"Ссылка"})[x]).join(" · ");
+    b.append(node("strong",item.label||type),node("small",[type,item.day].filter(Boolean).join(" · ")));
+    li.append(b);root.append(li);
+  }
+  if(!matches.length)root.append(node("li","В загруженной истории ничего нет.","fine"));
+}
+function closeMediaBrowser(restoreFocus=true){
+  const dialog=el("media-browser");if(dialog.open)dialog.close();
+  el("media-list").replaceChildren();el("media-count").textContent="Только загруженная история.";
+  mediaFilter="all";mediaRenderKey="";
+  if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
+}
+function openMediaBrowser(){
+  if(!peer||phase!=="linked")return;
+  const dialog=el("media-browser");if(!dialog.open)dialog.showModal();
+  mediaFilter="all";mediaRenderKey="";paintMediaBrowser();el("media-browser-close").focus();
+}
+function jumpToMediaMessage(id){
+  closeMediaBrowser();
+  const rail=el("timeline"),target=Array.from(el("messages").querySelectorAll("[data-message-id]")).find(n=>n.dataset.messageId===id);
+  if(!target)return;
+  const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
+  rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;
+  target.classList.add("media-jump");setTimeout(()=>target.classList.remove("media-jump"),1800);
+}
+function jumpToMatch(){
+  if(messageMatch===null)return;
+  const rail=el("timeline"),target=Array.from(el("messages").children).find(n=>n.dataset.messageId===messageMatch);
+  if(!target)return;
+  const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
+  rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;
+}
+function updateMessageSearch(move=false){
+  const q=el("message-query").value.trim().toLocaleLowerCase("ru");
+  const active=!el("message-search").hidden&&!!q;
+  messageMatches=active?rows.filter(m=>[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&x.toLocaleLowerCase("ru").includes(q))).map(m=>String(m.id)):[];
+  if(!messageMatches.includes(messageMatch))messageMatch=messageMatches.at(-1)??null;
+  for(const n of el("messages").children){
+    n.classList.toggle("message-match",messageMatches.includes(n.dataset.messageId));
+    n.classList.toggle("message-match-current",messageMatch!==null&&n.dataset.messageId===messageMatch);
+  }
+  const index=messageMatches.indexOf(messageMatch);
+  el("message-prev").disabled=index<=0;
+  el("message-next").disabled=index<0||index===messageMatches.length-1;
+  el("message-search-count").textContent=!active?"Поиск только в загруженной истории.":index<0?"В загруженной истории не найдено.":(index+1)+" из "+messageMatches.length+" · загруженная история";
+  if(move)jumpToMatch();
+}
+function stepMessageSearch(delta){
+  const index=messageMatches.indexOf(messageMatch)+delta;
+  if(index<0||index>=messageMatches.length)return;
+  messageMatch=messageMatches[index];updateMessageSearch(true);
+}
+function closeMessageSearch(restoreFocus=false){
+  show("message-search",false);el("find-message").setAttribute("aria-expanded","false");
+  el("message-query").value="";messageMatch=null;updateMessageSearch(false);
+  if(restoreFocus&&peer)el("find-message").focus();
+}
+function openMessageSearch(){
+  if(!peer)return;
+  show("message-search",true);el("find-message").setAttribute("aria-expanded","true");el("message-query").focus();
+  updateMessageSearch(false);
+}
+function mergeRows(items){
+  const map=new Map(rows.map(m=>[m.id,m]));
+  for(const m of items)map.set(m.id,m);
+  rows=Array.from(map.values()).sort((a,b)=>a.id-b.id).slice(-240);
+}
+function cancelHistory(){
+  historyController?.abort();historyController=null;
+  historyTail=Promise.resolve();
+}
+function history(kind="latest"){
+  const seq=chatSeq,id=peer;
+  if(!id)return Promise.resolve();
+  // Every response for a selected dialogue is applied in request order. A
+  // post-send refresh must wait for, not reuse, a pre-send snapshot.
+  const run=historyTail.catch(()=>{}).then(()=>readHistory(kind,seq,id));
+  historyTail=run;return run;
+}
+async function readHistory(kind,seq,id){
+  if(seq!==chatSeq||id!==peer)return;
+  const first=kind==="older"&&rows.length?rows[0].id:0;
+  if(kind==="older"&&rows.length>=240){
+    notice("Загружено 240 сообщений. Более раннюю историю откройте в Telegram.");
+    return;
+  }
+  const controller=new AbortController();historyController=controller;
+  const timer=setTimeout(()=>controller.abort(),28000);
+  let data;
+  try{data=checkedHistory(await api(route(id)+"/history"+(first?"?before="+first:""),"GET",undefined,controller.signal));}
+  catch(e){if(seq!==chatSeq||id!==peer)return;throw e;}
+  finally{clearTimeout(timer);if(historyController===controller)historyController=null;}
+  if(seq!==chatSeq||id!==peer)return;
+  const previous=JSON.stringify(rows),previousOlder=older,wasBottom=nearLatest(),lastId=rows.at(-1)?.id;
+  if(kind==="open"||kind==="older"||!rows.length)older=data.older;
+  if(kind==="latest" && rows.length && data.messages.length){
+    const firstRecent=data.messages[0].id,lastRecent=data.messages.at(-1).id,have=new Set(data.messages.map(x=>x.id));
+    rows=rows.filter(m=>m.id<firstRecent||m.id>lastRecent||have.has(m.id));
+  }
+  if(kind==="latest"&&!wasBottom&&lastId!==undefined){
+    const seen=new Set(rows.map(m=>m.id));unreadWhileBrowsing+=data.messages.filter(m=>m.id>lastId&&!m.out&&!seen.has(m.id)).length;
+  }
+  mergeRows(data.messages);
+  if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older&&lastRenderedDay===localDay(new Date())&&renderedUnreadCount===selectedUnreadCount()){updateJump();return;}
+  renderMessages({anchor:kind==="older",forceBottom:kind==="open"});
+}
+function setChatTools(open){
+  el("app").classList.toggle("tools-open",!!open);
+  el("chat-tools").setAttribute("aria-expanded",String(!!open));
+}
+function compactChat(open){
+  el("app").classList.toggle("compact-chat",!!open);setChatTools(false);
+  show("chat-tools",open);
+}
+async function select(id,keyboard=false){
+  if(phase!=="linked")return;
+  const d=dialogs.find(x=>x.id===id);if(!d)return;
+  if(peer)rememberDraft(peer,el("write").value);
+  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;notice();
+  el("room-name").textContent=d.title;roomAvatar(d);el("write").value=drafts.get(id)||"";
+  show("find-message",true);show("chat-media",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
+  if(keyboard)el("room-name").focus({preventScroll:true});
+  try{await history("open");}catch(e){handle(e);}
+}
+function back(restoreFocus=false){
+  const previous=peer;
+  if(peer)rememberDraft(peer,el("write").value);
+  el("copy-status").textContent="";closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;unreadWhileBrowsing=0;
+  el("workspace").classList.remove("show-chat");el("room-name").textContent="Выберите чат";roomAvatar(null);show("composer",false);composerState();renderMessages();renderDialogs();
+  if(restoreFocus&&phase==="linked"){
+    (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
+  }
+}
+function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";composerState();renderDialogs();}
+async function showNotifications(){
+  if(demo||phase!=="linked")return;
+  const p=await api("telegram/notifications");
+  lastPref=Date.now();notifying=p.enabled;show("notify",p.available);
+  el("notify").setAttribute("aria-pressed",String(p.enabled));
+  el("notify").title=p.last==="error"?"Последнее уведомление MAX не принял. Проверьте настройки бота.":p.enabled?"Уведомления в MAX включены":"Уведомления в MAX выключены";
+}
+function paintSync(){
+  const linked=phase==="linked";
+  show("sync-bar",linked);
+  if(!linked)return;
+  const offline=navigator.onLine===false,wait=Date.now()<blockedUntil;
+  let label=lastSync?"Обновлено в "+dateFormat.format(new Date(lastSync)):"Загрузка чатов…";
+  if(offline)label=lastSync?"Нет сети · показаны предыдущие данные":"Нет сети";
+  else if(wait)label="Сервер просит подождать";
+  else if(bg&&(syncManual||!lastSync))label="Обновляем чаты…";
+  else if(syncProblem)label=lastSync?"Не удалось обновить · показаны предыдущие данные":"Не удалось загрузить чаты";
+  if(el("sync-label").textContent!==label)el("sync-label").textContent=label;
+  el("sync-label").classList.toggle("sync-error",offline||syncProblem||wait);
+  el("sync-bar").classList.toggle("sync-alert",offline||syncProblem||wait);
+  el("refresh-chats").disabled=offline||wait||bg;
+  el("refresh-chats").setAttribute("aria-busy",String(bg));
+}
+async function refreshLinked(force=false,initial=false){
+  paintSync();
+  if(!booted||phase!=="linked"||bg||(!initial&&busy)||navigator.onLine===false||Date.now()<blockedUntil)return;
+  const epoch=sessionEpoch;
+  bg=true;syncManual=force;paintSync();
+  try{
+    let updated=false;
+    if(force||Date.now()-lastList>14000){await listDialogs();updated=true;}
+    if(epoch!==sessionEpoch)return;
+    if(peer){await history();updated=true;}
+    if(epoch!==sessionEpoch)return;
+    if(updated){lastSync=Date.now();syncProblem=false;}
+    if(!demo&&Date.now()-lastPref>45000){
+      try{await showNotifications();}catch(e){if(e.status===401||e.status===429)throw e;}
+    }
+  }catch(e){
+    if(epoch!==sessionEpoch||e.stale)return;
+    if(e.status===401){handle(e);return;}
+    if(e.status===409){
+      // The API uses 409 both for a revoked Telegram link and other
+      // conflicts. Check status instead of discarding a valid account.
+      try{
+        const state=await api("telegram/status");
+        if(epoch!==sessionEpoch)return;
+        if(state.phase!=="linked"){
+          gate(state);notice("Telegram отключён. Подключите аккаунт снова.");return;
+        }
+      }catch(statusError){
+        if(epoch!==sessionEpoch||statusError.stale)return;
+        if(statusError.status===401){handle(statusError);return;}
+        if(statusError.status===429&&statusError.retry)blockedUntil=Date.now()+statusError.retry*1000;
+      }
+    }
+    if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;
+    syncProblem=true;
+  }finally{
+    if(epoch===sessionEpoch){bg=false;syncManual=false;paintSync();}
+  }
+}
+async function refreshState(){
+  const state=await api("telegram/status");
+  const before=phase;gate(state);
+  if(state.phase==="linked"&&before!=="linked")await refreshLinked(true,true);
+}
+async function boot(){
+  if(booting)return;booting=true;
+  try{
+  notice();show("retry-load",false);if(el("direct-load"))show("direct-load",false);el("link").disabled=true;
+  show("open-in-max",false);show("open-web-max",false);show("browser-entry-help",false);show("open-browser-client",false);show("standalone-status",false);show("browser-auth-panel",false);
+  const init=launchData();
+  try{
+    await configureApi();
+    const mode=await api("mode");if(typeof mode.demo!=="boolean")throw malformedData();demo=mode.demo;standaloneEnabled=mode.browser_login===true;
+    browserMode=!access&&!demo&&!init&&standaloneEnabled&&apiOrigin===location.origin;
+    if(access){browserSession=false;await api("web/session");}
+    else if(!demo&&!init){
+      if(apiOrigin!==location.origin){showMaxLaunch();return;}
+      try{const v=await api("web/session");browserSession=v.browser===true;}catch(e){if(e.status===401){if(browserMode)showBrowserEntry();else showMaxLaunch();return;}throw e;}
+    }else{
+      browserSession=false;
+      const auth=await api("auth","POST",{init_data:demo?"":init});
+      if(typeof auth.access!=="string"||!auth.access)throw new Error("Сервер не выдал сеанс.");
+      access=auth.access;accessOrigin=apiOrigin;
+    }
+    if(init && location.hash)try{historyReplace();}catch{}
+    booted=true;el("subtitle").textContent=demo?"Демо · без реальных сообщений":"Ваши чаты · приватный пилот";
+    await refreshState();
+  }catch(e){
+    if(e.stale)return;
+    if(e.status===401)invalidateAuth();
+    booted=false;el("link").disabled=true;el("link").textContent="Вход недоступен";
+    show("retry-load",true);
+    if(el("direct-load"))show("direct-load",apiOrigin!==location.origin&&!access);
+    handle(e);
+  }
+  }finally{booting=false;}
+}
+function historyReplace(){globalThis.history.replaceState(null,"",location.pathname+location.search);}
+el("browser-auth-panel").addEventListener("submit",async e=>{
+  e.preventDefault();if(busy||!browserMode||!standaloneEnabled||apiOrigin!==location.origin)return;
+  const input=el("browser-key"),key=input.value;input.value="";
+  if(key.length<32){notice("Проверьте ключ доступа.");return;}
+  const submit=el("browser-auth-panel").querySelector("button[type=submit]");
+  busy=true;notice();submit.disabled=true;
+  try{await api("browser/auth","POST",{key});await boot();}
+  catch(err){handle(err);}finally{busy=false;submit.disabled=false;}
+});
+el("retry-load").addEventListener("click",()=>void boot());
+el("direct-load")?.addEventListener("click",()=>{
+  if(apiOrigin===location.origin)return;
+  if(access)return;
+  const data=launchData(),launch=new URLSearchParams();
+  if(data)launch.set("WebAppData",data);
+  if(!launch.get("WebAppData")){notice("Закройте приложение и откройте его заново из MAX.");return;}
+  const target=new URL(apiOrigin);target.hash=launch.toString();location.replace(target.href);
+});
+el("link").addEventListener("click",async()=>{
+  if(busy||!booted)return;busy=true;notice();el("link").disabled=true;
+  try{gate(await api("telegram/qr","POST"));if(phase==="linked")await refreshLinked(true,true);}
+  catch(e){handle(e);}
+  finally{busy=false;el("link").disabled=!booted||phase==="other";}
+});
+el("password-panel").addEventListener("submit",async e=>{
+  e.preventDefault();if(busy)return;busy=true;notice();
+  const input=el("password"), password=input.value;input.value="";
+  try{gate(await api("telegram/password","POST",{password}));if(phase==="linked")await refreshLinked(true,true);}
+  catch(err){handle(err);}finally{busy=false;}
+});
+el("cancel").addEventListener("click",async()=>{
+  if(busy)return;busy=true;
+  try{gate(await api("telegram/cancel","POST"));notice();}catch(e){handle(e);}finally{busy=false;}
+});
+el("notify").addEventListener("click",async()=>{
+  if(busy||demo||phase!=="linked")return;
+  const enable=!notifying;
+  if(enable&&!confirm("Бот MAX будет присылать только «В Telegram есть новое сообщение», без авторов, чатов и текста. Включить?"))return;
+  busy=true;
+  try{
+    await api("telegram/notifications","POST",{enabled:enable});
+    await showNotifications();
+    notice(enable?"Уведомления включены. Проверьте, что чат бота MAX открыт.":"Уведомления выключены.");
+  }catch(e){handle(e);}finally{busy=false;}
+});
+el("unlink").addEventListener("click",async()=>{
+  if(busy||!confirm("Отозвать Telegram-сеанс этого мини-аппа? Остальные устройства сохранятся."))return;
+  busy=true;
+  try{await api("telegram/logout","POST");invalidateAuth();el("link").disabled=true;if(browserSession){showBrowserEntry();notice("Сеанс отключён.");}else notice("Сеанс отключён. Для входа снова откройте мини‑апп из MAX.");}
+  catch(e){handle(e);}finally{busy=false;}
+});
+function dialogButtons(){return Array.from(el("dialogs").querySelectorAll("[data-peer]"));}
+function focusDialog(button){if(button){button.focus();button.scrollIntoView({block:"nearest"});}}
+el("dialogs").addEventListener("click",e=>{
+  const star=e.target.closest("[data-favorite]");
+  if(star){const id=star.dataset.favorite;if(!dialogs.some(d=>d.id===id))return;
+    if(favorites.has(id))favorites.delete(id);else favorites.add(id);renderDialogs();return;}
+  const btn=e.target.closest("[data-peer]");if(btn)void select(btn.dataset.peer,e.detail===0);
+});
+el("dialogs").addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+  const b=e.target.closest("[data-peer]");if(!b)return;
+  const list=dialogButtons(),i=list.indexOf(b);
+  if(e.key==="ArrowDown"){e.preventDefault();focusDialog(list[Math.min(i+1,list.length-1)]);}
+  else if(e.key==="ArrowUp"){e.preventDefault();if(i===0)el("search").focus();else focusDialog(list[i-1]);}
+  else if(e.key==="Home"){e.preventDefault();focusDialog(list[0]);}
+  else if(e.key==="End"){e.preventDefault();focusDialog(list.at(-1));}
+  else if(e.key==="Escape"){e.preventDefault();el("search").focus();}
+});
+el("search").addEventListener("input",renderDialogs);
+el("search").addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+  const list=dialogButtons();
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault();focusDialog(e.key==="ArrowDown"?list[0]:list.at(-1));
+  }else if(e.key==="Enter"){
+    e.preventDefault();if(list.length&&!e.repeat)void select(list[0].dataset.peer,true);
+  }else if(e.key==="Escape"&&el("search").value){
+    e.preventDefault();el("search").value="";renderDialogs();
+  }
+});
+el("dialog-filters").addEventListener("click",e=>{
+  const b=e.target.closest("[data-filter]");if(!b)return;
+  dialogFilter=b.dataset.filter;renderDialogs();
+});
+el("back").addEventListener("click",()=>back(true));
+el("chat-tools").addEventListener("click",()=>setChatTools(!el("app").classList.contains("tools-open")));
+el("banner-close").addEventListener("click",()=>notice());
+el("jump-latest").addEventListener("click",toLatest);
+el("jump-unread").addEventListener("click",jumpUnread);
+el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
+el("message-query").addEventListener("input",()=>{messageMatch=null;updateMessageSearch(true);});
+el("message-prev").addEventListener("click",()=>stepMessageSearch(-1));
+el("message-next").addEventListener("click",()=>stepMessageSearch(1));
+el("message-close").addEventListener("click",()=>closeMessageSearch(true));
+el("message-query").addEventListener("keydown",e=>{
+  if(e.key==="Escape"){e.preventDefault();closeMessageSearch(true);}
+  if(e.key==="Enter"){e.preventDefault();stepMessageSearch(e.shiftKey?1:-1);}
+});
+el("timeline").addEventListener("scroll",()=>{if(unreadWhileBrowsing&&nearLatest())unreadWhileBrowsing=0;updateJump();},{passive:true});
+el("older").addEventListener("click",async()=>{
+  const b=el("older");if(b.disabled)return;b.disabled=true;
+  try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
+});
+el("write").addEventListener("input",composerState);
+el("write").addEventListener("keydown",e=>{
+  if(e.key!=="Enter"||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+  e.preventDefault();
+  if(!e.repeat&&!el("send").disabled)el("composer").requestSubmit(el("send"));
+});
+window.addEventListener("resize",fitViewport);
+window.visualViewport?.addEventListener("resize",fitViewport);
+el("composer").addEventListener("submit",async e=>{
+  e.preventDefault();if(!peer||busy||phase!=="linked")return;
+  const epoch=sessionEpoch,id=peer,text=el("write").value;
+  if(!text.trim()||text.length>4096)return;
+  busy=true;notice();
+  const prior=pending.get(id);
+  const requestId=prior?.text===text?prior.key:crypto.randomUUID();
+  pending.set(id,{text,key:requestId,status:"sending"});composerState();
+  try{
+    await api(route(id)+"/send","POST",{text,request_id:requestId});
+    pending.delete(id);
+    if(drafts.get(id)===text)drafts.delete(id);
+    if(peer===id&&el("write").value===text)el("write").value="";
+    composerState();
+    if(peer===id){
+      try{await history();}catch(err){handle(err);}
+    }
+  }catch(err){
+    if(epoch===sessionEpoch&&!err.stale){
+      pending.set(id,{text,key:requestId,status:"failed"});
+      if(peer===id)handle(err);else if(err.status===401)handle(err);
+    }
+  }finally{
+    if(epoch===sessionEpoch){busy=false;composerState();}
+  }
+});
+el("chat-media").addEventListener("click",openMediaBrowser);
+el("media-browser-close").addEventListener("click",()=>closeMediaBrowser());
+el("media-browser").addEventListener("cancel",e=>{e.preventDefault();closeMediaBrowser();});
+el("media-browser").addEventListener("click",e=>{if(e.target===el("media-browser"))closeMediaBrowser();});
+el("media-filters").addEventListener("click",e=>{const b=e.target.closest("[data-media-filter]");if(!b)return;mediaFilter=b.dataset.mediaFilter;paintMediaBrowser();});
+el("media-list").addEventListener("click",e=>{const b=e.target.closest("[data-media-message]");if(b)jumpToMediaMessage(b.dataset.mediaMessage);});
+el("photo-viewer-close").addEventListener("click",()=>closePhotoViewer());
+el("photo-viewer-prev").addEventListener("click",()=>stepPhotoViewer(-1));
+el("photo-viewer-next").addEventListener("click",()=>stepPhotoViewer(1));
+el("photo-viewer").addEventListener("cancel",e=>{e.preventDefault();closePhotoViewer();});
+el("photo-viewer").addEventListener("click",e=>{if(e.target===el("photo-viewer"))closePhotoViewer();});
+document.addEventListener("keydown",e=>{
+  if(!el("photo-viewer").open)return;
+  if(e.key==="ArrowLeft"){e.preventDefault();stepPhotoViewer(-1);}
+  if(e.key==="ArrowRight"){e.preventDefault();stepPhotoViewer(1);}
+});
+el("messages").addEventListener("click",async(e)=>{
+  const copy=e.target.closest("[data-copy]");if(copy){if(!copy.disabled)await copyMessage(copy);return;}
+  const photo=e.target.closest(".photo-preview");if(photo&&!photo.disabled){openPhotoViewer(photo.dataset.pictureKey);return;}
+  const b=e.target.closest("[data-file]");if(!b||!peer||b.disabled||downloadTask||phase!=="linked")return;
+  const task={epoch:sessionEpoch,origin:apiOrigin,id:peer,seq:chatSeq,mid:b.dataset.file,controller:new AbortController()};
+  downloadTask=task;paintDownloadButtons();downloadNotice("Загрузка вложения…",true);
+  const timer=setTimeout(()=>{if(downloadTask===task)cancelDownload("Время загрузки истекло. Повторите попытку.");},45000);
+  try{
+    const headers=access&&accessOrigin===apiOrigin?{Authorization:"Bearer "+access}:{};
+    const r=await fetch(apiUrl(route(task.id)+"/file/"+encodeURIComponent(task.mid)),{headers,credentials:apiCredentials(),cache:"no-store",signal:task.controller.signal});
+    checkDownload(task);
+    if(!r.ok){const err=new Error("Не удалось скачать вложение.");err.status=r.status;throw err;}
+    const blob=await boundedFile(r,task);checkDownload(task);
+    const url=URL.createObjectURL(blob), a=node("a"),entry=rows.find(m=>String(m.id)===task.mid);
+    a.href=url;a.download=downloadFilename(r.headers.get("Content-Disposition"),entry?.media?.label);
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+    downloadNotice("Файл передан браузеру.");
+  }catch(err){
+    if(downloadTask===task&&!err.stale){
+      task.controller.abort();
+      downloadNotice(err.message||"Не удалось скачать вложение.");
+      if(err.status===401)handle(err);
+    }
+  }finally{
+    clearTimeout(timer);if(downloadTask===task){downloadTask=null;paintDownloadButtons();show("download-cancel",false);}
+  }
+});
+el("download-cancel").addEventListener("click",()=>cancelDownload("Загрузка отменена."));
+el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
+window.addEventListener("offline",paintSync);
+window.addEventListener("online",()=>{paintSync();if(phase==="linked")void refreshLinked(true);});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&phase==="linked")void refreshLinked(true);});
+setInterval(async()=>{
+  if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}
+  if(!booted||busy||bg||document.hidden||Date.now()<blockedUntil||navigator.onLine===false)return;
+  const epoch=sessionEpoch;bg=true;
+  try{if(phase==="qr"||phase==="other")await refreshState();}
+  catch(e){if(epoch===sessionEpoch)handle(e);}
+  finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
+},4000);
+setupTheme();setupTextSize();fitViewport();void boot();

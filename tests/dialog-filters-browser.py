@@ -21,6 +21,15 @@ with sync_playwright() as p:
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch')
  pg.locator('[data-peer="1"]').wait_for(state='visible')
+ pg.locator('[data-favorite="2"]').click();assert pg.locator('[data-favorite="2"]').get_attribute('aria-pressed')=='true'
+ assert pg.evaluate('()=>peer===""&&localStorage.length===0')
+ pg.locator('[data-filter="favorite"]').click();assert pg.locator('[data-peer="1"]').count()==0 and pg.locator('[data-peer="2"]').is_visible()
+ pg.locator('#search').fill('Alpha');assert pg.get_by_text('Ничего не найдено').is_visible()
+ pg.locator('#search').fill('');pg.locator('[data-favorite="2"]').click();assert pg.get_by_text('Нет избранных чатов.',exact=False).is_visible()
+ assert pg.evaluate('()=>document.activeElement.dataset.filter')=='favorite'
+ pg.locator('[data-filter="all"]').click();pg.locator('[data-favorite="1"]').click()
+ pg.evaluate('()=>listDialogs()');assert pg.locator('[data-favorite="1"]').get_attribute('aria-pressed')=='true'
+ assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
  pg.locator('[data-filter="unread"]').click()
  assert pg.locator('[data-peer="1"]').is_visible() and pg.locator('[data-peer="2"]').count()==0
  pg.locator('#search').fill('Beta');assert pg.get_by_text('Ничего не найдено').is_visible()
@@ -38,6 +47,6 @@ with sync_playwright() as p:
  assert pg.get_by_text('Нет непрочитанных чатов').is_visible()
  pg.locator('[data-filter="all"]').click();pg.locator('[data-peer="2"]').click();pg.locator('#write').fill('discard on logout')
  pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click();pg.locator('#gate').wait_for(state='visible')
- assert pg.evaluate('()=>drafts.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()==''
+ assert pg.evaluate('()=>drafts.size===0&&favorites.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()==''
  assert not errors,errors
- print(w,'unread/draft filters, search intersection, draft restore and logout cleanup pass');b.close()
+ print(w,'unread/draft/favorite filters, search intersection, draft restore and logout cleanup pass');b.close()
