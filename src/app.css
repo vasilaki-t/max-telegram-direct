@@ -99,3 +99,5 @@
 #dialogs .dialog-row{display:flex;align-items:stretch}#dialogs .dialog-open{flex:1;min-width:0;width:auto;padding-right:4px}#dialogs .dialog-star{flex:none;width:38px;display:grid;place-items:center;padding:4px;color:var(--dim);font-size:1.15rem;border-left:0;border-right:0}#dialogs .dialog-star[aria-pressed=true]{color:var(--link);font-weight:800}#dialogs .dialog-open[aria-current=true]+.dialog-star{background:var(--bubble)}@media(max-width:360px){#dialogs .dialog-star{width:34px}#dialog-filters button{padding-inline:4px}}
 
 #messages li.group-before{margin-bottom:2px;border-bottom-left-radius:4px}#messages li.group-next{border-top-left-radius:4px}#messages li.mine.group-before{border-bottom-left-radius:12px;border-bottom-right-radius:4px}#messages li.mine.group-next{border-top-left-radius:12px;border-top-right-radius:4px}
+
+#history-nav{display:flex;justify-content:center;gap:4px;flex:none}#history-later{align-self:center;margin:4px 0;font-weight:600;color:var(--link);min-height:38px;flex:none}#history-nav #jump-latest{margin-inline:0}@media(max-width:640px){#history-later{min-height:28px;margin-block:2px;padding:2px 8px;font-size:.74rem}}

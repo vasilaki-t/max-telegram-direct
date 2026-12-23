@@ -34,8 +34,18 @@ with sync_playwright() as p:
  assert pg.locator('[data-message-id]').last.get_attribute('data-message-id')=='240'
  n=len(calls);pg.evaluate('()=>history("latest")');assert len(calls)==n
  assert pg.locator('#jump-unread').is_hidden()
+ assert pg.locator('#history-later').is_visible()
+ pg.locator('#history-later').click();pg.locator('[data-message-id="260"]').wait_for()
+ assert pg.locator('[data-message-id]').last.get_attribute('data-message-id')=='260'
+ assert pg.locator('[data-message-id]').count()==240 and pg.locator('#older').is_visible()
+ pg.locator('#history-later').click();pg.locator('[data-message-id="310"]').wait_for()
+ assert pg.locator('[data-message-id]').last.get_attribute('data-message-id')=='310'
+ assert pg.locator('[data-message-id]').count()==240
+ pg.locator('#older').click();pg.locator('[data-message-id="21"]').wait_for()
+ assert pg.locator('[data-message-id]').last.get_attribute('data-message-id')=='260'
+ assert pg.locator('#history-later').is_visible()
  state['fail_latest']=True;pg.locator('#jump-latest').click();pg.wait_for_function('()=>!returningLatest')
- assert pg.locator('[data-message-id="1"]').is_visible() or pg.locator('[data-message-id="1"]').count()==1
+ assert pg.locator('[data-message-id="21"]').count()==1
  assert pg.locator('#history-limit').is_visible()
  state['fail_latest']=False;pg.locator('#jump-latest').click();pg.locator('[data-message-id="420"]').wait_for()
  assert pg.locator('[data-message-id]').count()==50 and pg.locator('#history-limit').is_hidden() and pg.evaluate('()=>nearLatest()&&!historyWindow')
