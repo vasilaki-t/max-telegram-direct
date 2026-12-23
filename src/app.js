@@ -444,6 +444,30 @@ function updateJump(){
   b.textContent="↓ Новые сообщения: "+unreadWhileBrowsing;
 }
 function toLatest(){el("timeline").scrollTop=el("timeline").scrollHeight;unreadWhileBrowsing=0;updateJump();}
+function messageText(text){
+  const box=node("div",undefined,"message-text");
+  // Only explicit HTTP(S) URLs, never HTML or other schemes. Keep exact text
+  // and punctuation, and do not fetch previews or load tracking resources.
+  const pattern=/https?:\/\/[^\s<>"'\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/gi;
+  let offset=0;
+  for(const match of text.matchAll(pattern)){
+    const start=match.index,raw=match[0];
+    if(start&&/[\p{L}\p{N}_:/]/u.test(text[start-1]))continue;
+    let visible=raw.replace(/[.,!?;:]+$/,"");
+    const pairs=[[")","("],["]","["],["}","{"]];
+    for(const [end,begin] of pairs){
+      while(visible.endsWith(end)&&visible.split(end).length>visible.split(begin).length)visible=visible.slice(0,-1);
+    }
+    let url;
+    try{url=new URL(visible);}catch{continue;}
+    if(!["http:","https:"].includes(url.protocol)||!url.hostname||url.username||url.password||visible.includes("\\"))continue;
+    box.append(document.createTextNode(text.slice(offset,start)));
+    const link=node("a",visible,"message-link");link.href=url.href;link.target="_blank";
+    link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.title=url.hostname+" · открыть ссылку";
+    box.append(link);offset=start+visible.length;
+  }
+  box.append(document.createTextNode(text.slice(offset)));return box;
+}
 function renderMessages({anchor=false,forceBottom=false}={}){
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
   const wasBottom=height-pos-rail.clientHeight<65;
@@ -459,7 +483,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     const entry=node("li",undefined,m.out?"mine":"");
     entry.dataset.messageId=String(m.id);
     if(m.media?.image_id)entry.append(photoPreview(m));
-    if(m.text)entry.append(node("div",m.text,"message-text"));
+    if(m.text)entry.append(messageText(m.text));
     if(m.media){
       const name=m.media.label||"Вложение";
       if(m.media.download){
