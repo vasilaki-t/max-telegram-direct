@@ -3,6 +3,7 @@ const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
 let standaloneEnabled=false,browserMode=false,browserSession=false;
+let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
@@ -214,6 +215,23 @@ function handle(e){
   if(e.status===429 && e.retry){blockedUntil=Date.now()+e.retry*1000;paintHistoryState();}
   notice(e.message);
 }
+function clearQrClock(){
+  clearTimeout(qrClockTimer);qrIdentity="";qrExpires=0;
+  el("qr").removeAttribute("src");show("qr",false);el("expiry").textContent="";
+}
+function paintQrClock(){
+  clearTimeout(qrClockTimer);
+  if(phase!=="qr")return;
+  const seconds=Math.max(0,Math.ceil((qrExpires-Date.now())/1000));
+  if(!seconds||!qrIdentity){
+    el("qr").removeAttribute("src");show("qr",false);
+    el("expiry").textContent=qrIdentity?"Код истёк. Ожидаем новый статус.":"Код недоступен. Ожидаем обновления.";
+    return;
+  }
+  if(el("qr").getAttribute("src")!==qrIdentity)el("qr").src=qrIdentity;
+  show("qr",true);el("expiry").textContent="Код действует ещё "+seconds+" с";
+  qrClockTimer=setTimeout(paintQrClock,Math.min(1000,Math.max(1,qrExpires-Date.now())));
+}
 function gate(data){
   if(!record(data)||!["idle","linked","qr","password","other","expired","failed"].includes(data.phase))throw malformedData();
   const wasLinked=phase==="linked";phase=data.phase;
@@ -228,10 +246,14 @@ function gate(data){
   if(demo)el("gate-copy").textContent="Здесь только вымышленные чаты. Вход в Telegram и отправка наружу отключены.";
   else if(phase==="other")el("gate-copy").textContent="Подключение уже идёт в другом окне.";
   else el("gate-copy").textContent="Сообщения отправляются в ваш Telegram. Они не пересылаются в чаты MAX.";
-  if(qr&&typeof data.qr==="string"&&data.qr.startsWith("data:image/png;base64,")){
-    if(el("qr").getAttribute("src")!==data.qr)el("qr").src=data.qr;
-    el("expiry").textContent="Код действует ещё "+data.seconds+" с";
-  }else el("qr").removeAttribute("src");
+  if(qr){
+    if(typeof data.qr==="string"&&data.qr.startsWith("data:image/png;base64,")&&data.qr.length<=128000&&Number.isFinite(data.seconds)&&data.seconds>0&&data.seconds<=600){
+      const deadline=Date.now()+data.seconds*1000;
+      if(qrIdentity!==data.qr){qrIdentity=data.qr;qrExpires=deadline;}
+      else qrExpires=Math.min(qrExpires,deadline);
+    }else{qrExpires=0;qrIdentity="";}
+    paintQrClock();
+  }else clearQrClock();
   if(!password)el("password").value="";
 }
 function route(id){return "dialogs/"+encodeURIComponent(id);}
@@ -1260,7 +1282,7 @@ el("download-cancel").addEventListener("click",()=>cancelDownload("Загруз�
 el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
 window.addEventListener("offline",paintSync);
 window.addEventListener("online",()=>{paintSync();if(phase==="linked"){void refreshLinked(true);void processPictures();}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&phase==="linked")void refreshLinked(true);});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(phase==="qr")paintQrClock();if(phase==="linked")void refreshLinked(true);}});
 setInterval(async()=>{
   if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}
   if(!booted||busy||bg||document.hidden||Date.now()<blockedUntil||navigator.onLine===false)return;
