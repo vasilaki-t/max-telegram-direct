@@ -911,6 +911,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     entry.dataset.messageId=String(m.id);
     const grouped=sameMessageGroup(previousMessage,m,date,unread);
     if(grouped){entry.classList.add("group-next");previousEntry?.classList.add("group-before");}
+    if(m.text&&!m.media&&!/[\r\n]/.test(m.text))entry.classList.add("inline-meta");
     previousMessage=m;previousEntry=entry;
     const attribution=m.out?"Вы":m.sender_name||"";
     const showSender=!!(!m.out&&!grouped&&m.sender_name&&(peer.startsWith("-")||m.sender!==peer));

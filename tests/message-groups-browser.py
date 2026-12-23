@@ -4,7 +4,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-def msg(i,t,who=None,out=False,name='Same Name'):return {'id':i,'text':f'Message {i}','out':out,'at':t,'sender':who,'sender_name':name}
+def msg(i,t,who=None,out=False,name='Same Name'):
+ result={'id':i,'text':f'Message {i}','out':out,'at':t,'sender':who,'sender_name':name}
+ if i==1:result['text']='Ок'
+ if i==5:result['media']={'label':'file.pdf','download':False}
+ if i==7:result['text']='Line 1\nLine 2'
+ if i==8:result['text']='https://example.test/'+('long-path-'*40)
+ return result
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -34,6 +40,14 @@ with sync_playwright() as p:
  assert pg.locator('[data-message-id="4"] .message-sender').get_attribute('class')=='message-sender'
  assert pg.locator('[data-message-id="5"] .message-sender').get_attribute('class')=='message-sender'
  assert pg.locator('[data-message-id="6"] .message-sender').count()==0
+ a=pg.locator('[data-message-id="1"]');text=a.locator('.message-text').bounding_box();meta=a.locator('.message-meta').bounding_box()
+ assert text['y']<meta['y']+meta['height'] and meta['y']<text['y']+text['height'] and text['x']+text['width']<=meta['x']+1,(text,meta)
+ assert a.bounding_box()['height']<=46,a.bounding_box()
+ assert pg.locator('[data-message-id="5"].inline-meta,[data-message-id="7"].inline-meta').count()==0
+ assert pg.locator('[data-message-id="8"] .message-link').is_visible()
+ assert pg.evaluate("""()=>[...document.querySelectorAll("#messages li.inline-meta")].every(n=>{const r=n.getBoundingClientRect();return [...n.children].every(c=>{const x=c.getBoundingClientRect();return x.left>=r.left-1&&x.right<=r.right+1})})""")
+ pg.evaluate('()=>setSelection(true)');assert pg.locator('[data-select-message="1"]').is_visible()
+ pg.evaluate('()=>setSelection(false)')
  assert pg.locator('.unread-divider').count()==1
  assert pg.locator('[data-message-id]').count()==10 and pg.locator('[data-message-menu]').count()==10
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>getComputedStyle(n).marginBottom')=='2px'
