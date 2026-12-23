@@ -23,7 +23,7 @@
 #send-status{grid-column:1/-1;display:block;font-size:.78rem;color:var(--muted, #737b87);line-height:1.3}
 #send-status[hidden]{display:none}
 
-#jump-latest{align-self:center;margin:4px 8px;font-weight:600;color:var(--accent);min-height:38px}
+#jump-latest{align-self:center;margin:4px 8px;font-weight:600;color:var(--link);min-height:38px;flex:none}
 #send-status{color:var(--dim)}
 
 .room h2{flex:1;min-width:0}

@@ -245,6 +245,7 @@ function fitViewport(){
   else app.style.removeProperty("--visible-height");
   sizeComposer();
   if(atBottom)rail.scrollTop=rail.scrollHeight;
+  updateJump();
 }
 function sizeComposer(){
   const field=el("write"),rail=el("timeline");
@@ -496,8 +497,13 @@ async function listDialogs(){
 }
 function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
 function updateJump(){
-  const b=el("jump-latest");show("jump-latest",!!peer&&unreadWhileBrowsing>0);
-  b.textContent="↓ Новые сообщения: "+unreadWhileBrowsing;
+  const b=el("jump-latest"),rail=el("timeline");
+  const distance=rail.scrollHeight-rail.scrollTop-rail.clientHeight;
+  // Keep the return-to-end shortcut available even when no newer messages
+  // arrived. Hysteresis prevents layout changes from toggling it repeatedly.
+  const showJump=!!peer&&rows.length>0&&(unreadWhileBrowsing>0||distance>(b.hidden?160:65));
+  show("jump-latest",showJump);
+  b.textContent=unreadWhileBrowsing?"↓ Новые сообщения: "+unreadWhileBrowsing:"↓ К последним сообщениям";
 }
 function toLatest(){el("timeline").scrollTop=el("timeline").scrollHeight;unreadWhileBrowsing=0;updateJump();}
 function messageText(text){
@@ -961,7 +967,7 @@ el("message-query").addEventListener("keydown",e=>{
   if(e.key==="Escape"){e.preventDefault();closeMessageSearch(true);}
   if(e.key==="Enter"){e.preventDefault();stepMessageSearch(e.shiftKey?1:-1);}
 });
-el("timeline").addEventListener("scroll",()=>{if(unreadWhileBrowsing&&nearLatest()){unreadWhileBrowsing=0;updateJump();}},{passive:true});
+el("timeline").addEventListener("scroll",()=>{if(unreadWhileBrowsing&&nearLatest())unreadWhileBrowsing=0;updateJump();},{passive:true});
 el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled)return;b.disabled=true;
   try{await history("older");}catch(e){handle(e);}finally{b.disabled=false;}
