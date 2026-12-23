@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark"><title>Telegram в MAX</title>
-<link rel="stylesheet" href="./assets/app.css?v=20261223-9"><script defer src="./assets/app.js?v=20261223-9"></script>
+<link rel="stylesheet" href="./assets/app.css?v=20261223-10"><script defer src="./assets/app.js?v=20261223-10"></script>
 </head>
 <body>
 <div id="app">
@@ -56,4 +56,9 @@
     </article>
   </main>
 </div>
+<dialog id="photo-viewer" aria-labelledby="photo-viewer-title">
+  <div class="photo-viewer-bar"><strong id="photo-viewer-title">Фото</strong><button id="photo-viewer-close" type="button" class="quiet" aria-label="Закрыть фото">×</button></div>
+  <img id="photo-viewer-image" alt="Просмотр фото из Telegram">
+  <div class="photo-viewer-bar"><button id="photo-viewer-prev" type="button" class="quiet" aria-label="Предыдущее фото">←</button><small id="photo-viewer-count" role="status"></small><button id="photo-viewer-next" type="button" class="quiet" aria-label="Следующее фото">→</button></div>
+</dialog>
 </body></html>

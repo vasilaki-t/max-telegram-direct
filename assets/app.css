@@ -39,3 +39,10 @@
 #sync-label{font-size:.78rem;overflow-wrap:anywhere}
 #sync-label.sync-error{color:var(--text);font-weight:600}
 #refresh-chats{min-height:36px;flex:none;font-size:.82rem}
+
+#messages button.photo-preview{display:grid;border:1px solid var(--line);padding:0;text-align:center;cursor:zoom-in;max-width:100%}
+#messages button.photo-preview:disabled{cursor:default;opacity:.75}
+#photo-viewer{width:min(94vw,900px);max-width:94vw;max-height:94dvh;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--paper);color:var(--text)}
+#photo-viewer::backdrop{background:#000b}
+.photo-viewer-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#photo-viewer-image{display:block;width:100%;height:min(65dvh,650px);object-fit:contain;margin:8px 0;background:var(--bg);border-radius:8px}

@@ -1,0 +1,50 @@
+"""Synthetic JPEG preview and viewer lifecycle. No real Telegram media requests."""
+import json,sys,io
+from PIL import Image
+image=io.BytesIO();Image.new("RGB",(40,24),"#2080ac").save(image,format="JPEG");jpeg=image.getvalue()
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+state={'origin':'first','unauthorized':False,'dialogs':True,'delete':False}; requests=[]
+def mock(route):
+ url=urlparse(route.request.url);path=url.path
+ if url.netloc=='max-test.local':
+  if path=='/api-origin.json':body=json.dumps({'apiOrigin':f"https://{state['origin']}.trycloudflare.com"});ctype='application/json'
+  else:
+   f=root/path.lstrip('/');body=f.read_bytes();ctype={'html':'text/html','js':'application/javascript','css':'text/css'}.get(f.suffix[1:],'text/plain')
+  return route.fulfill(status=200,body=body,content_type=ctype)
+ if url.hostname not in ['first.trycloudflare.com','second.trycloudflare.com']:return route.abort()
+ if route.request.method=='OPTIONS':return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'})
+ headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}; auth=route.request.headers.get('authorization');requests.append((url.hostname,path,auth))
+ if '/photo/' in path:return route.fulfill(status=200,headers={**headers,'Content-Type':'image/jpeg'},body=jpeg)
+ values={'/api/mode':{'demo':False},'/api/auth':{'access':'test-'+url.hostname},'/api/web/session':{},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test chat','preview':'Synthetic preview','unread':1},{'id':'2','title':'Second chat','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':f'Photo {i}','out':False,'at':'2026-12-23T10:00:00Z','media':{'image_id':f'a{i}','label':'Фото'}} for i in ([2] if state['delete'] else [1,2])],'older':False},'/api/dialogs/2/history':{'messages':[{'id':5,'text':'Another chat','out':False}],'older':False},'/api/telegram/notifications':{'enabled':False,'available':False},'/api/telegram/logout':{'phase':'idle'}}
+ if state['unauthorized'] and path.endswith('/history'):return route.fulfill(status=401,headers=headers,body='{"detail":"expired"}')
+ route.fulfill(status=200,headers=headers,body=json.dumps(values.get(path,{})))
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
+ pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click()
+ pg.wait_for_function('()=>document.querySelectorAll(".photo-preview:not(:disabled)").length===2')
+ pg.locator('.photo-preview').first.click()
+ assert pg.locator('#photo-viewer').is_visible()
+ pg.wait_for_function('()=>document.querySelector("#photo-viewer-image").naturalWidth===40')
+ assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
+ assert pg.locator('#photo-viewer-prev').is_disabled()
+ pg.locator('#photo-viewer-next').click()
+ assert pg.locator('#photo-viewer-count').inner_text().startswith('2 из 2')
+ assert pg.locator('#photo-viewer-next').is_disabled()
+ pg.keyboard.press('ArrowLeft')
+ assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
+ pg.keyboard.press('Escape');assert pg.locator('#photo-viewer').is_hidden()
+ assert pg.locator('#photo-viewer-image').get_attribute('src') is None
+ pg.locator('.photo-preview').first.click()
+ state['delete']=True;pg.evaluate('()=>{rows=rows.filter(m=>m.id!==1);renderMessages()}')
+ assert pg.locator('#photo-viewer').is_hidden()
+ pg.locator('.photo-preview').first.click()
+ # A chat transition must remove the private preview from the modal.
+ pg.evaluate('()=>back()')
+ assert pg.locator('#photo-viewer').is_hidden()
+ assert pg.locator('#photo-viewer-image').get_attribute('src') is None
+ assert len([r for r in requests if '/photo/' in r[1]])==2
+ assert not errs,errs;print(w,'photo preview opens cached JPEGs, navigation and modal cleanup OK');b.close()
