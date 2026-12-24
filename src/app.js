@@ -281,12 +281,19 @@ function visibleHeight(){
   if(viewport&&Math.abs(viewport.scale-1)<0.01&&Number.isFinite(viewport.height)&&viewport.height>=160)return Math.round(viewport.height);
   return null;
 }
+function sendOnPlainEnter(){return el("enter-send").checked&&matchMedia("(pointer:fine)").matches&&matchMedia("(min-width:641px)").matches;}
+function paintSendShortcut(){
+  const plain=sendOnPlainEnter();
+  el("composer-shortcut").textContent=plain?"Enter — отправить · Shift+Enter — строка":"Ctrl/⌘ + Enter — отправить";
+  el("send").title=plain?"Отправить сообщение (Enter)":"Отправить сообщение (Ctrl/⌘ + Enter)";
+  el("send").setAttribute("aria-keyshortcuts",plain?"Enter Control+Enter Meta+Enter":"Control+Enter Meta+Enter");
+}
 function fitViewport(){
   const app=el("app"),rail=el("timeline"),atBottom=!!peer&&nearLatest();
   const height=visibleHeight();
   if(height!==null)app.style.setProperty("--visible-height",height+"px");
   else app.style.removeProperty("--visible-height");
-  sizeComposer();
+  sizeComposer();paintSendShortcut();
   if(atBottom)rail.scrollTop=rail.scrollHeight;
   updateJump();
 }
@@ -728,7 +735,7 @@ function renderDialogs(){
     (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
   show("dialog-search-count",!!term);el("dialog-search-count").textContent="Найдено чатов: "+list.length+(includePreview?" · имя и последнее сообщение":" · имя");
   const favoriteFirst=el("favorite-first").checked;
-  const selectedOptions=Number(includePreview)+Number(favoriteFirst);
+  const selectedOptions=Number(includePreview)+Number(favoriteFirst)+Number(el("enter-send").checked);
   el("list-options").textContent="Настройки"+(selectedOptions?" ("+selectedOptions+")":"");
   if(favoriteFirst&&dialogFilter==="all")list.sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
   const now=new Date();
@@ -1482,7 +1489,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("enter-send").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -1691,7 +1698,7 @@ el("recent-search-close").addEventListener("click",()=>{closeRecentSearches();el
 el("recent-search-clear").addEventListener("click",()=>{recentSearchIds.length=0;closeRecentSearches();el("search").focus({preventScroll:true});});
 el("recent-search-list").addEventListener("click",e=>{const b=e.target.closest("[data-recent-peer]");if(!b||!dialogs.some(d=>d.id===b.dataset.recentPeer))return;rememberRecentSearch(b.dataset.recentPeer);void select(b.dataset.recentPeer,e.detail===0);});
 el("recent-search-panel").addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.isComposing){e.preventDefault();closeRecentSearches();el("search").focus({preventScroll:true});recentSearchOpen=false;paintRecentSearches();}});
-el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);
+el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);el("enter-send").addEventListener("change",()=>{paintSendShortcut();renderDialogs();});
 el("search").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
   const list=dialogButtons();
@@ -1763,7 +1770,8 @@ el("emoji-picker").addEventListener("cancel",e=>{e.preventDefault();closeEmojiPi
 el("emoji-picker").addEventListener("click",e=>{if(e.target===el("emoji-picker"))closeEmojiPicker();});
 el("write").addEventListener("input",composerState);
 el("write").addEventListener("keydown",e=>{
-  if(e.key!=="Enter"||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+  if(e.defaultPrevented||e.key!=="Enter"||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+  const explicit=e.ctrlKey||e.metaKey;if(!explicit&&!sendOnPlainEnter())return;
   e.preventDefault();
   if(!e.repeat&&!el("send").disabled)el("composer").requestSubmit(el("send"));
 });

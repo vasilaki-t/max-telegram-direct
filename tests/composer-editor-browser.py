@@ -64,5 +64,29 @@ with sync_playwright() as p:
  field.fill('x'*4096);assert pg.locator('#composer-count').inner_text()=='4096 / 4096'
  pg.evaluate('()=>{const f=document.querySelector("#write");f.value="x".repeat(4097);f.dispatchEvent(new Event("input"));}')
  assert pg.locator('#send').is_disabled()
+ # Opt-in session-only Enter behavior. No automatic submission on settings toggle.
+ field.fill('draft after settings');pg.evaluate('()=>back()')
+ pg.locator('#list-options').click();pg.locator('#enter-send').check()
+ assert len(sends)==1 and ' (1)' in pg.locator('#list-options').inner_text()
+ pg.locator('#list-options').click()
+ pg.locator('[data-peer="1"]').click();assert field.input_value()=='draft after settings'
+ field.fill('Enter test');field.press('End');field.press('Shift+Enter');field.press('X')
+ assert field.input_value()=='Enter test\nX' and len(sends)==1
+ field.dispatch_event('keydown',{'key':'Enter','isComposing':True});field.dispatch_event('keydown',{'key':'Enter','keyCode':229});field.dispatch_event('keydown',{'key':'Enter','repeat':True})
+ assert len(sends)==1
+ assert pg.evaluate('()=>sendOnPlainEnter()')==(w>=641)
+ if pg.evaluate('()=>sendOnPlainEnter()'):
+  assert 'Shift+Enter' in pg.locator('#composer-shortcut').text_content()
+  with pg.expect_request(lambda r:r.url.endswith('/send')):field.press('Enter')
+  pg.wait_for_function('()=>document.querySelector("#write").value===""')
+  assert len(sends)==2 and sends[-1]['text']=='Enter test\nX'
+ else:
+  field.press('End');field.press('Enter');assert field.input_value()=='Enter test\nX\n' and len(sends)==1
+  with pg.expect_request(lambda r:r.url.endswith('/send')):field.press('Control+Enter')
+  pg.wait_for_function('()=>document.querySelector("#write").value===""')
+  assert len(sends)==2 and sends[-1]['text']=='Enter test\nX\n'
+ field.press('Enter');assert len(sends)==2
+ pg.evaluate('()=>reset()');assert not pg.locator('#enter-send').is_checked()
+ assert pg.locator('#composer-shortcut').text_content()=='Ctrl/⌘ + Enter — отправить'
  assert not errors,errors
  print(w,'composer grows/shrinks, count matches, Enter newline, explicit send and IME/repeat safeguards pass');b.close()
