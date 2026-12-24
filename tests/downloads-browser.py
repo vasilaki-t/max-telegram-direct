@@ -28,16 +28,20 @@ with sync_playwright() as p:
  download=dl.value
  assert download.suggested_filename=='тест.txt' and download.path().read_bytes()==b'SYNTHETIC FILE'
  assert pg.locator('#download-label').inner_text()=='Файл передан браузеру.'
+ details=pg.locator('#download-details');dismiss=pg.locator('#download-dismiss');assert details.inner_text()=='тест.txt · 14 байт' and dismiss.is_visible() and pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
+ dismiss.click();assert pg.locator('#download-progress').is_hidden() and details.text_content()=='' and len(file_calls)==1
  transient[0]=True;f.click();retry=pg.locator('#download-retry');retry.wait_for(state='visible')
  assert len(file_calls)==2 and not retry.is_disabled()
  transient[0]=False
  with pg.expect_download() as retry_dl:retry.click()
  assert retry_dl.value.path().read_bytes()==b'SYNTHETIC FILE' and len(file_calls)==3
- assert retry.is_hidden()
+ assert retry.is_hidden() and details.inner_text()=='тест.txt · 14 байт'
+ pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click();assert details.text_content()=='' and pg.locator('#download-progress').is_hidden()
  transient[0]=True;f.click();retry.wait_for(state='visible')
  pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click()
  assert retry.is_hidden() and pg.evaluate('()=>downloadRetry===null')
  transient[0]=False
+ transient[0]=True;f.click();retry.wait_for(state='visible');before=len(file_calls);dismiss.click();assert retry.is_hidden() and pg.locator('#download-progress').is_hidden() and len(file_calls)==before;transient[0]=False
 
  pg.evaluate('''()=>{const original=window.fetch;window.fetch=(url,opts)=>String(url).includes('/file/')?Promise.resolve(new Response(new Uint8Array([1]),{headers:{'Content-Length':'22020096'}})):original(url,opts);}''')
  f.click();pg.get_by_text('Вложения доступны до 20 МБ.').wait_for()

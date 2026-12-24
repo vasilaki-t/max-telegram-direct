@@ -708,8 +708,15 @@ function paintDownloadButtons(){
   }
   paintMediaBrowser();paintPhotoFile();paintDownloadRetry();paintViewerJumps();if(audioUrl)updateMediaNeighbors();
 }
-function downloadNotice(text,active=false){
-  el("download-label").textContent=text;show("download-progress",!!text);show("download-cancel",active);paintDownloadRetry();
+function downloadNotice(text,active=false,details=null){
+  el("download-label").textContent=text;show("download-progress",!!text);show("download-cancel",active);show("download-dismiss",!!text&&!active);
+  const d=el("download-details"),valid=!!details&&typeof details.name==="string"&&Number.isSafeInteger(details.size)&&details.size>=0;
+  d.textContent=valid?details.name+" · "+(details.size>=1024?fileSizeLabel(details.size)+" · ":"")+new Intl.NumberFormat("ru").format(details.size)+" байт":"";
+  show("download-details",valid);paintDownloadRetry();
+}
+function dismissDownloadNotice(){
+  if(downloadTask||el("download-dismiss").hidden)return;
+  downloadRetry=null;downloadNotice("");
 }
 function clearDownloadTimers(task){if(!task)return;clearTimeout(task.idleTimer);clearTimeout(task.totalTimer);task.idleTimer=null;task.totalTimer=null;}
 function armDownloadIdle(task){
@@ -2361,7 +2368,7 @@ function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
   privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
   draftClearUndo=null;draftInsertUndo=null;paintDraftClear();paintDraftInsertUndo();closeGlobalMessageSearch(false);closePendingReview(false);closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
-  if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");else if(downloadRetry){downloadRetry=null;downloadNotice("");}
+  if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");else if(downloadRetry||!el("download-details").hidden){downloadRetry=null;downloadNotice("");}
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
 }
@@ -3083,7 +3090,7 @@ el("messages").addEventListener("click",async(e)=>{
     const url=URL.createObjectURL(blob),a=node("a");
     a.href=url;a.download=name;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
-    downloadNotice("Файл передан браузеру.");
+    downloadNotice("Файл передан браузеру.",false,{name,size:blob.size});
   }catch(err){
     if(downloadTask===task&&!err.stale){
       task.controller.abort();
@@ -3096,6 +3103,7 @@ el("messages").addEventListener("click",async(e)=>{
     clearDownloadTimers(task);if(downloadTask===task){downloadTask=null;paintDownloadButtons();show("download-cancel",false);}
   }
 });
+el("download-dismiss").addEventListener("click",dismissDownloadNotice);
 el("download-retry").addEventListener("click",retryDownload);
 el("download-cancel").addEventListener("click",()=>cancelDownload("Загрузка отменена."));
 el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
