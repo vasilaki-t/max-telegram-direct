@@ -96,6 +96,14 @@ with sync_playwright() as p:
  assert len([r for r in requests if '/photo/' in r[1] or '/file/' in r[1]])==before
  pg.locator('#photo-zoom').click();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='true'
  assert pg.evaluate('()=>el("photo-stage").scrollWidth>el("photo-stage").clientWidth&&el("photo-stage").scrollHeight>el("photo-stage").clientHeight')
+ if w>=500:
+  box=stage.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
+  initial=stage.evaluate('(n)=>[n.scrollLeft,n.scrollTop]')
+  pg.mouse.move(x,y);pg.mouse.down();pg.mouse.move(x+60,y+40,steps=5)
+  assert stage.evaluate('(n)=>n.classList.contains("panning")')
+  pg.mouse.up();assert stage.evaluate('(n)=>!n.classList.contains("panning")')
+  moved=stage.evaluate('(n)=>[n.scrollLeft,n.scrollTop]')
+  assert abs(moved[0]-initial[0]+60)<3 and abs(moved[1]-initial[1]+40)<3,(initial,moved)
  swipe(-90);assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  pg.locator('#photo-stage').focus();pg.keyboard.press('ArrowRight')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')

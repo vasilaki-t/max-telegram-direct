@@ -20,7 +20,7 @@ let lastSync=0,syncProblem=false,syncManual=false;
 const playbackPositions=new Map(),mediaRateChoices=["0.5","0.75","1","1.25","1.5","1.75","2","2.5"];let playbackResume=null,mediaRates={audio:1,video:1};
 let textBlob=null,textFilename="";
 let mediaOriginal=null,mediaFilename="";
-let photoSwipe=null,photoTap=null,photoTouchZoomAt=0,photoRotation=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
+let photoSwipe=null,photoPan=null,photoTap=null,photoTouchZoomAt=0,photoRotation=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), draftPositions=new Map(), pending=new Map(), pendingOlder=new Map(), favorites=new Set(), readingPositions=new Map();
 const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
@@ -601,7 +601,7 @@ function availablePhotos(){
   }).filter(p=>!!p.url);
 }
 function setPhotoRotation(degrees){
-  photoRotation=((degrees%360)+360)%360;photoSwipe=null;photoTap=null;
+  photoRotation=((degrees%360)+360)%360;clearPhotoPan();photoSwipe=null;photoTap=null;
   const stage=el("photo-stage"),canvas=el("photo-canvas"),button=el("photo-rotate");
   canvas.classList.toggle("quarter-turn",photoRotation%180!==0);
   canvas.style.setProperty("--photo-rotation",photoRotation+"deg");
@@ -612,7 +612,7 @@ function setPhotoRotation(degrees){
   }
 }
 function setPhotoZoom(zoom,point=null){
-  photoSwipe=null;photoTap=null;
+  clearPhotoPan();photoSwipe=null;photoTap=null;
   const stage=el("photo-stage"),button=el("photo-zoom");
   stage.classList.toggle("zoomed",zoom);
   button.setAttribute("aria-pressed",String(zoom));button.textContent=zoom?"1×":"2×";
@@ -2717,20 +2717,44 @@ el("media-list").addEventListener("click",e=>{
   }
   const b=e.target.closest("[data-media-message]");if(b)jumpToMediaMessage(b.dataset.mediaMessage);
 });
+function clearPhotoPan(){
+  const stage=el("photo-stage"),p=photoPan;photoPan=null;stage.classList.remove("panning");
+  if(p&&stage.hasPointerCapture?.(p.id))try{stage.releasePointerCapture(p.id);}catch{}
+}
+function startPhotoPan(e){
+  const stage=el("photo-stage");
+  if(!viewerKey||!el("photo-viewer").open||el("privacy-cover").open||!stage.classList.contains("zoomed")||e.pointerType!=="mouse"||e.button!==0)return false;
+  photoPan={id:e.pointerId,key:viewerKey,x:e.clientX,y:e.clientY,left:stage.scrollLeft,top:stage.scrollTop,moved:false};
+  return true;
+}
+function movePhotoPan(e){
+  const p=photoPan,stage=el("photo-stage");
+  if(!p||e.pointerId!==p.id||p.key!==viewerKey)return false;
+  if(!(e.buttons&1)){clearPhotoPan();return false;}
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  if(!p.moved&&Math.hypot(dx,dy)<5)return true;
+  if(!p.moved){p.moved=true;stage.classList.add("panning");try{stage.setPointerCapture(e.pointerId);}catch{}}
+  stage.scrollLeft=p.left-dx;stage.scrollTop=p.top-dy;e.preventDefault();return true;
+}
 function zoomPhotoAt(x,y){
   if(!viewerKey||!el("photo-viewer").open||el("privacy-cover").open)return;
   const stage=el("photo-stage"),rect=stage.getBoundingClientRect();
   setPhotoZoom(!stage.classList.contains("zoomed"),{x:Math.max(0,Math.min(rect.width,x-rect.left)),y:Math.max(0,Math.min(rect.height,y-rect.top))});
 }
 el("photo-stage").addEventListener("pointerdown",e=>{
+  if(startPhotoPan(e))return;
   if(!el("photo-viewer").open||e.pointerType!=="touch"||!e.isPrimary){photoSwipe=null;photoTap=null;return;}
   photoSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,key:viewerKey,at:Date.now(),moved:false,zoomed:el("photo-stage").classList.contains("zoomed")};
 });
 el("photo-stage").addEventListener("pointermove",e=>{
+  if(movePhotoPan(e))return;
   if(photoSwipe&&photoSwipe.id===e.pointerId&&Math.hypot(e.clientX-photoSwipe.x,e.clientY-photoSwipe.y)>10){photoSwipe.moved=true;photoTap=null;}
 });
-el("photo-stage").addEventListener("pointercancel",()=>{photoSwipe=null;photoTap=null;});
+el("photo-stage").addEventListener("pointercancel",()=>{clearPhotoPan();photoSwipe=null;photoTap=null;});
+el("photo-stage").addEventListener("lostpointercapture",clearPhotoPan);
+el("photo-stage").addEventListener("pointerleave",()=>{if(photoPan&&!photoPan.moved)clearPhotoPan();});
 el("photo-stage").addEventListener("pointerup",e=>{
+  if(photoPan?.id===e.pointerId){clearPhotoPan();return;}
   const gesture=photoSwipe;photoSwipe=null;
   if(!gesture||gesture.id!==e.pointerId||gesture.key!==viewerKey||!el("photo-viewer").open||Date.now()-gesture.at>1000){photoTap=null;return;}
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y,now=Date.now();
