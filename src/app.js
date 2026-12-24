@@ -914,7 +914,7 @@ function sameMessageGroup(previous,m,date,unread){
 function paintSelection(){
   const loaded=new Set(rows.filter(m=>m.text).map(m=>String(m.id)));
   for(const id of selectedMessages)if(!loaded.has(id))selectedMessages.delete(id);
-  show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;el("selection-export").disabled=el("selection-copy").disabled;el("selection-all").disabled=!selectionMode||!loaded.size||selectionBusy;
+  show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;el("selection-export").disabled=el("selection-copy").disabled;el("selection-quote").disabled=el("selection-copy").disabled;el("selection-all").disabled=!selectionMode||!loaded.size||selectionBusy;
   const all=loaded.size>0&&loaded.size===selectedMessages.size;el("selection-all").textContent=all?"Снять":"Все";el("selection-all").setAttribute("aria-label",all?"Снять все отметки":"Выбрать все загруженные текстовые сообщения");
   el("select-messages").setAttribute("aria-pressed",String(selectionMode));
   for(const b of el("messages").querySelectorAll("[data-select-message]")){
@@ -1085,15 +1085,24 @@ function openMessageMenu(id){
   if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
   messageMenu={id,epoch:sessionEpoch,seq:chatSeq};el("message-actions").showModal();root.firstElementChild.focus();
 }
-function insertPlainQuote(m){
-  if(!peer||phase!=="linked"||el("privacy-cover").open)return;
-  if(busy){notice("Дождитесь завершения отправки и повторите вставку цитаты.");return;}
-  const f=el("write"),p=f.selectionEnd??f.value.length,left=f.value.slice(0,p);
+function formatPlainQuote(m){
   const author=m.out?"Вы":String(m.sender_name||"").replace(/[\r\n]+/g," ").trim();
-  const quote=(author?author+":\n":"")+m.text.replace(/\r\n?/g,"\n").split("\n").map(line=>"> "+line).join("\n");
+  return (author?author+":\n":"")+m.text.replace(/\r\n?/g,"\n").split("\n").map(line=>"> "+line).join("\n");
+}
+function insertPlainQuotes(messages){
+  if(!peer||phase!=="linked"||el("privacy-cover").open||!messages.length)return false;
+  if(busy){notice("Дождитесь завершения отправки и повторите вставку цитаты.");return false;}
+  const f=el("write"),p=f.selectionEnd??f.value.length,left=f.value.slice(0,p);
+  const quote=messages.map(formatPlainQuote).join("\n\n");
   const block=(left&&!left.endsWith("\n")?"\n\n":"")+quote+"\n\n";
-  if(f.value.length+block.length>f.maxLength){notice("Цитата не помещается в сообщение. Скопируйте нужную часть текста.");return;}
-  f.setRangeText(block,p,p,"end");f.dispatchEvent(new Event("input",{bubbles:true}));f.focus({preventScroll:true});f.setSelectionRange(p+block.length,p+block.length);
+  if(f.value.length+block.length>f.maxLength){notice("Цитата не помещается в сообщение. Скопируйте нужную часть текста.");return false;}
+  f.setRangeText(block,p,p,"end");f.dispatchEvent(new Event("input",{bubbles:true}));f.focus({preventScroll:true});f.setSelectionRange(p+block.length,p+block.length);return true;
+}
+function insertPlainQuote(m){return insertPlainQuotes([m]);}
+function quoteSelection(){
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const items=rows.filter(m=>selectedMessages.has(String(m.id))&&m.text);
+  if(items.length&&insertPlainQuotes(items)){setSelection(false);el("write").focus({preventScroll:true});}
 }
 function messageMenuAction(e){
   const b=e.target.closest("[data-message-action]"),saved=messageMenu;if(!b||!saved)return;
@@ -1934,6 +1943,7 @@ el("selection-close").addEventListener("click",()=>setSelection(false));
 el("selection-all").addEventListener("click",toggleAllSelected);
 el("selection-export").addEventListener("click",exportSelection);
 el("selection-copy").addEventListener("click",()=>void copySelection());
+el("selection-quote").addEventListener("click",quoteSelection);
 el("hide-screen").addEventListener("click",hideScreen);
 el("show-screen").addEventListener("click",showScreen);
 el("privacy-cover").addEventListener("cancel",e=>{e.preventDefault();});

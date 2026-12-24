@@ -39,6 +39,15 @@ with sync_playwright() as p:
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
  pg.locator('[data-select-message="1"]').click();pg.locator('#selection-close').click()
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
+ field=pg.locator('#write');field.fill('x'*4090);pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
+ pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
+ pg.locator('#selection-quote').click();assert pg.locator('#selection-bar').is_visible() and field.input_value()=='x'*4090
+ pg.get_by_text('Цитата не помещается',exact=False).wait_for()
+ field.fill('Draft');field.evaluate('(f)=>f.setSelectionRange(0,5)');pg.locator('#selection-quote').click()
+ expected='Draft\n\nАнна:\n> Текст <script>\n> synthetic line\n\nВы:\n> Second text\n\n'
+ assert field.input_value()==expected and field.evaluate('(f)=>f.selectionEnd')==len(expected)
+ assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0&&copied.length===1')
+ assert pg.locator('#write script').count()==0
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click();pg.locator('[data-select-message="2"]').click();pg.evaluate('()=>back()')
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
  assert '/api/dialogs/1/send' not in calls and not errors, errors
