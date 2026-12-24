@@ -1291,9 +1291,9 @@ function stopSearchScan(){
 }
 async function searchEarlier(){
   if(searchScan){stopSearchScan();return;}
-  const term=normalizeChatSearch(el("message-query").value);
-  if(!term||!peer||!older||navigator.onLine===false||Date.now()<blockedUntil)return;
-  const scan={seq:chatSeq,term,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
+  const term=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value;
+  if((!term&&kind==="all")||!peer||!older||navigator.onLine===false||Date.now()<blockedUntil)return;
+  const scan={seq:chatSeq,term,kind,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
   try{
     for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
       const first=rows[0]?.id;
@@ -1330,7 +1330,7 @@ function closeMessageResults(restore=true){
   if(restore&&peer&&!el("message-search").hidden&&!el("message-results-open").disabled)el("message-results-open").focus({preventScroll:true});
 }
 function messageResultSnippet(m,q){
-  const field=[m.text,m.media?.label,m.sender_name].find(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q))||m.text||m.media?.label||"";
+  const field=(q&&[m.text,m.media?.label,m.sender_name].find(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q)))||m.text||m.media?.label||m.sender_name||(m.media?.image_id?"Фото":m.media?"Вложение":"");
   const chars=Array.from(field),idx=normalizeChatSearch(field).indexOf(q),start=Math.min(Math.max(0,chars.length-1),Math.max(0,idx-50));
   return (start?"…":"")+chars.slice(start,start+160).join("")+(chars.length>start+160?"…":"");
 }
@@ -1340,7 +1340,7 @@ function paintMessageResults(){
   if(!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||el("message-search").hidden){closeMessageResults(false);return;}
   const q=normalizeChatSearch(el("message-query").value),byId=new Map(rows.map(m=>[String(m.id),m]));
   const list=messageMatches.slice().reverse().map(id=>byId.get(id)).filter(Boolean).map(m=>{const date=m.at?new Date(m.at):null;return {id:String(m.id),author:m.out?"Вы":m.sender_name||"",date:localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"",text:messageResultSnippet(m,q)};});
-  const key=JSON.stringify([q,messageMatch,list]);if(key===messageResultKey)return;messageResultKey=key;
+  const key=JSON.stringify([q,el("message-kind").value,messageMatch,list]);if(key===messageResultKey)return;messageResultKey=key;
   const root=el("message-results-list"),focus=document.activeElement?.dataset?.searchResult;root.replaceChildren();
   el("message-results-status").textContent="Только загруженная история · "+list.length;
   for(const item of list){const li=node("li"),b=node("button",undefined,"quiet");b.type="button";b.dataset.searchResult=item.id;b.setAttribute("aria-current",String(item.id===messageMatch));const meta=node("small",[item.author,item.date].filter(Boolean).join(" · "));b.append(meta,node("span",item.text));li.append(b);root.append(li);}
@@ -1357,9 +1357,10 @@ function chooseMessageResult(e){
   closeMessageResults(false);messageMatch=id;updateMessageSearch(true);el("message-results-open").focus({preventScroll:true});
 }
 function updateMessageSearch(move=false){
-  const q=normalizeChatSearch(el("message-query").value);
-  const active=!el("message-search").hidden&&!!q;
-  messageMatches=active?rows.filter(m=>[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q))).map(m=>String(m.id)):[];
+  const q=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value;
+  const active=!el("message-search").hidden&&(!!q||kind!=="all");
+  const allowed=active&&kind!=="all"?new Set(mediaRecords().filter(r=>r.categories.includes(kind)).map(r=>r.id)):null;
+  messageMatches=active?rows.filter(m=>(!allowed||allowed.has(String(m.id)))&&(!q||[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q)))).map(m=>String(m.id)):[];
   if(!messageMatches.includes(messageMatch))messageMatch=messageMatches.at(-1)??null;
   for(const n of el("messages").children){
     n.classList.toggle("message-match",messageMatches.includes(n.dataset.messageId));
@@ -1384,7 +1385,7 @@ function closeMessageSearch(restoreFocus=false){
   closeMessageResults(false);
   searchScan=null;searchScanResult="";
   show("message-search",false);el("find-message").setAttribute("aria-expanded","false");
-  el("message-query").value="";messageMatch=null;updateMessageSearch(false);
+  el("message-query").value="";el("message-kind").value="all";messageMatch=null;updateMessageSearch(false);
   if(restoreFocus&&peer)el("find-message").focus();
 }
 function openMessageSearch(){
@@ -1807,7 +1808,7 @@ el("message-results").addEventListener("cancel",e=>{e.preventDefault();closeMess
 el("message-results").addEventListener("click",e=>{if(e.target===el("message-results"))closeMessageResults();});
 el("message-results-list").addEventListener("click",chooseMessageResult);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
-el("message-query").addEventListener("input",()=>{searchScan=null;searchScanResult="";messageMatch=null;updateMessageSearch(true);});
+for(const [id,event] of [["message-query","input"],["message-kind","change"]])el(id).addEventListener(event,()=>{searchScan=null;searchScanResult="";messageMatch=null;updateMessageSearch(true);});
 el("search-older").addEventListener("click",()=>void searchEarlier());
 el("message-prev").addEventListener("click",()=>stepMessageSearch(-1));
 el("message-next").addEventListener("click",()=>stepMessageSearch(1));

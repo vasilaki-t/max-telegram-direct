@@ -16,7 +16,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
  from urllib.parse import parse_qs
  before=int(parse_qs(url.query).get('before',[state['count']+1])[0]);first=max(1,before-50)
- messages=[{'id':i,'text':('Ёлочка искомая ' if i==280 else 'Synthetic message ')+str(i)+' '+('long text '*12),'out':False,'at':'2026-12-23T10:00:00Z'} for i in range(first,before)]
+ messages=[{'id':i,'text':('Ёлочка искомая ' if i==280 else 'Synthetic message ')+str(i)+' '+('long text '*12),'out':False,'at':'2026-12-23T10:00:00Z',**({'media':{'label':'older.pdf','download':True}} if i==280 else {})} for i in range(first,before)]
  if path.endswith('/history'):
   calls.append(before)
   if state['fail_latest'] and not url.query:return route.fulfill(status=503,headers=headers,body='{"detail":"try again"}')
@@ -32,10 +32,12 @@ with sync_playwright() as p:
  assert pg.locator('.message-match').count()==0
  state['hold']=True;pg.locator('#search-older').click();pg.wait_for_function('()=>!!searchScan')
  pg.wait_for_timeout(100);assert pending
- pg.locator('#search-older').click();assert pg.evaluate('()=>!searchScan')
+ pg.locator('#message-kind').select_option('photo');assert pg.evaluate('()=>!searchScan')
  state['hold']=False;route,headers,body=pending.pop();route.fulfill(status=200,headers=headers,body=body)
  pg.locator('[data-message-id="321"]').wait_for();assert [i for i in calls if i<421]==[371]
+ pg.locator('#message-kind').select_option('file');pg.locator('#message-query').fill('');assert pg.locator('.message-match').count()==0
  pg.locator('#search-older').click();pg.wait_for_function('()=>!searchScan&&messageMatch==="280"')
+ pg.locator('#message-kind').select_option('all');pg.locator('#message-query').fill('елочка');assert pg.locator('.message-match-current').get_attribute('data-message-id')=='280'
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='280'
  assert [i for i in calls if i<421]==[371,321]
  pg.locator('#message-query').fill('absent completely');n=len([i for i in calls if i<421]);pg.locator('#search-older').click()

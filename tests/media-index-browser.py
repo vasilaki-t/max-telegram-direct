@@ -18,7 +18,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path and https://another.example/long?x=2. javascript:alert(1)'},{'id':4,'text':'Plain text'},{'id':5,'text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path and https://another.example/long?x=2. javascript:alert(1)'},{'id':4,'text':'Plain text javascript:alert(9)'},{'id':5,'text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  if path.endswith('/file/2'):return route.fulfill(status=200,body=b'%PDF-synthetic',headers={**headers,'Content-Type':'application/octet-stream'})
  if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=sample.wav'})
  if path.endswith('/photo/1'):return route.fulfill(status=404,headers=headers)
@@ -30,7 +30,19 @@ with sync_playwright() as p:
  pg.locator('#room-name').click()
  assert pg.locator('#chat-info').is_visible() and pg.locator('#chat-info-name').inner_text()=='Attachments'
  assert pg.locator('#chat-info-stats dd').all_inner_texts()==['0','6','1','3','2']
- pg.locator('#chat-info-search').click();assert pg.locator('#message-search').is_visible() and pg.locator('#chat-info').is_hidden();pg.locator('#message-close').click()
+ pg.locator('#chat-info-search').click();assert pg.locator('#message-search').is_visible() and pg.locator('#chat-info').is_hidden()
+ kind=pg.locator('#message-kind');q=pg.locator('#message-query')
+ for k,ids in [('photo',['1']),('file',['2','5','6']),('link',['3']),('audio',['5']),('video',['6'])]:
+  kind.select_option(k);assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(x=>x.dataset.messageId)')==ids
+  assert pg.locator('#message-search-count').inner_text().endswith('загруженная история')
+ kind.select_option('file');q.fill('note');assert pg.locator('.message-match').count()==1 and pg.locator('.message-match-current').get_attribute('data-message-id')=='5'
+ kind.select_option('photo');assert pg.locator('.message-match').count()==0 and pg.locator('#message-results-open').is_disabled()
+ q.fill('');pg.locator('#message-results-open').click();assert pg.locator('[data-search-result="1"]').is_visible();pg.locator('[data-search-result="1"]').click()
+ assert pg.locator('.message-match-current').get_attribute('data-message-id')=='1'
+ kind.select_option('link');q.fill('javascript');assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
+ assert pg.locator('[data-message-id="3"] a').count()==2
+ pg.locator('#message-close').click();assert kind.input_value()=='all' and q.input_value()==''
+
  pg.locator('#room-avatar').click();assert pg.locator('#chat-info').is_visible()
  pg.locator('#chat-info-media').click()
  assert pg.locator('#chat-info').is_hidden() and pg.locator('#media-browser').is_visible()
