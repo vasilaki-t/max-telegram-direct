@@ -7,7 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null;
+let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -966,7 +966,7 @@ function paintUnreadMore(){
   const available=!!peer&&!!boundary?.partial&&older&&rows.length<=200;
   show("unread-more",available);
   button.textContent=loading?"Загрузка…":"Загрузить раньше";
-  button.disabled=!available||loading||mediaPage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  button.disabled=!available||loading||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
   button.setAttribute("aria-busy",String(loading));
 }
 async function loadUnreadEarlier(){
@@ -979,7 +979,7 @@ async function loadUnreadEarlier(){
   finally{if(unreadLoad===task){unreadLoad=null;paintUnreadMore();}}
 }
 function paintHistoryState(){
-  paintUnreadMore();paintMediaMore();
+  paintUnreadMore();paintMediaMore();paintDayMore();
   const offline=navigator.onLine===false,waiting=Date.now()<blockedUntil;
   const label=!peer?"Откройте диалог, чтобы увидеть историю.":historyState==="loading"?"Загружаем историю…":historyState==="error"?(offline?"Нет сети. История не загружена.":waiting?"Сервер просит подождать.":"Не удалось загрузить историю."):"Нет сообщений";
   el("blank").textContent=label;show("blank",!rows.length);
@@ -1277,7 +1277,7 @@ function paintMediaMore(){
   const button=el("media-load-older"),loading=mediaPage?.seq===chatSeq;
   const available=el("media-browser").open&&!!peer&&older&&rows.length<=200;
   show("media-load-older",available);
-  button.disabled=!available||loading||unreadLoad?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  button.disabled=!available||loading||unreadLoad?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
   button.textContent=loading?"Загружаем историю…":"Загрузить предыдущие сообщения";
   button.setAttribute("aria-busy",String(!!loading));
 }
@@ -1392,13 +1392,36 @@ function loadedDays(){
 function dayButton(key){return [...el("messages").querySelectorAll("[data-day-jump]")].find(b=>b.dataset.dayJump===key);}
 function closeDayPicker(restore=true){
   const origin=dayPickerOrigin;dayPickerPeer="";dayPickerKey="";dayPickerOrigin="";
-  const dialog=el("day-picker");if(dialog.open)dialog.close();el("day-picker-list").replaceChildren();
+  const dialog=el("day-picker");if(dialog.open)dialog.close();el("day-picker-list").replaceChildren();el("day-load-status").textContent="";paintDayMore();
   if(restore&&peer)(!el("scroll-date").hidden&&el("scroll-date-button").dataset.dateKey===origin?el("scroll-date-button"):dayButton(origin)||el("room-name")).focus({preventScroll:true});
+}
+function paintDayMore(){
+  const b=el("day-load-older"),loading=datePage?.seq===chatSeq;
+  const available=el("day-picker").open&&dayPickerPeer===peer&&!!peer&&older&&rows.length<=200;
+  show("day-load-older",available);
+  b.disabled=!available||loading||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  b.textContent=loading?"Загружаем даты…":"Загрузить более ранние даты";
+  b.setAttribute("aria-busy",String(!!loading));
+}
+async function loadDayEarlier(){
+  const b=el("day-load-older");
+  if(b.hidden||b.disabled||!peer||phase!=="linked"||el("privacy-cover").open||dayPickerPeer!==peer)return;
+  const task={peer,seq:chatSeq,epoch:sessionEpoch};datePage=task;paintDayMore();el("day-load-status").textContent="";
+  try{await fetchHistory("older");}
+  catch(e){
+    if(datePage===task&&task.peer===peer&&task.seq===chatSeq&&task.epoch===sessionEpoch){
+      if(e.status===401)handle(e);
+      else{if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;
+        if(el("day-picker").open&&dayPickerPeer===peer)el("day-load-status").textContent="Не удалось загрузить более ранние даты. Повторите попытку.";
+        paintSync();
+      }
+    }
+  }finally{if(datePage===task){datePage=null;paintDayMore();paintUnreadMore();paintMediaMore();}}
 }
 function paintDayPicker(){
   if(!el("day-picker").open)return;
   if(!peer||dayPickerPeer!==peer||phase!=="linked"){closeDayPicker(false);return;}
-  const days=loadedDays(),key=JSON.stringify(days);if(key===dayPickerKey)return;dayPickerKey=key;
+  paintDayMore();const days=loadedDays(),key=JSON.stringify(days);if(key===dayPickerKey)return;dayPickerKey=key;
   const root=el("day-picker-list"),focused=document.activeElement?.dataset?.pickDay;root.replaceChildren();
   for(const item of days){
     const b=node("button",undefined,"quiet");b.type="button";b.dataset.pickDay=item.key;
@@ -1502,7 +1525,7 @@ function stopSearchScan(){
 async function searchEarlier(){
   if(searchScan){stopSearchScan();return;}
   const term=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value,author=el("message-author").value,day=el("message-date").value;
-  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil)return;
+  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil)return;
   const scan={seq:chatSeq,term,kind,author,day,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
   try{
     for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
@@ -2077,6 +2100,7 @@ el("history-later").addEventListener("click",async()=>{
 el("jump-unread").addEventListener("click",jumpUnread);
 el("unread-more").addEventListener("click",()=>void loadUnreadEarlier());
 el("scroll-date-button").addEventListener("click",()=>{const key=el("scroll-date-button").dataset.dateKey;if(key)openDayPicker(key);});
+el("day-load-older").addEventListener("click",()=>void loadDayEarlier());
 el("day-picker-close").addEventListener("click",()=>closeDayPicker());
 el("day-picker").addEventListener("cancel",e=>{e.preventDefault();closeDayPicker();});
 el("day-picker").addEventListener("click",e=>{if(e.target===el("day-picker"))closeDayPicker();});
@@ -2127,7 +2151,7 @@ el("retry-history").addEventListener("click",async()=>{
   try{await fetchHistory("open");}catch(e){handle(e);}
 });
 el("older").addEventListener("click",async()=>{
-  const b=el("older");if(b.disabled||searchScan||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
+  const b=el("older");if(b.disabled||searchScan||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
   try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;paintUnreadMore();}
 });
 for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.setAttribute("aria-label",label);b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}

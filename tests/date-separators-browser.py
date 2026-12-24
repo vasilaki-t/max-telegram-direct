@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+older_calls=[];fail_page=[True]
 def msg(i,at):return {'id':i,'text':f'Message {i}','out':False,'at':at}
 def mock(route):
  u=urlparse(route.request.url);path=u.path
@@ -15,6 +16,9 @@ def mock(route):
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  values={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test','preview':'Text','unread':2}]},'/api/telegram/notifications':{'available':False,'enabled':False}}
  if path.endswith('/history'):
+  if u.query:
+   older_calls.append(u.query)
+   if fail_page[0]:return route.fulfill(status=503,body='{"detail":"temporary"}',headers=headers,content_type='application/json')
   data={'messages':[msg(1,'2026-12-20T10:00:00Z'),msg(2,'2026-12-21T20:00:00Z')],'older':False} if u.query else {'messages':[msg(3,'2026-12-22T10:00:00Z'),msg(4,'2026-12-22T20:00:00Z'),msg(5,'2026-12-23T10:00:00Z'),msg(6,'invalid')],'older':True}
  else:data=values.get(path,{})
  return route.fulfill(status=200,body=json.dumps(data),headers=headers,content_type='application/json')
@@ -33,8 +37,14 @@ with sync_playwright() as p:
  pg.locator('[data-pick-day="2026-12-22"]').click();assert pg.locator('#day-picker').is_hidden()
  assert pg.evaluate('()=>document.activeElement.dataset.dayJump')=='2026-12-22'
  pg.locator('#room-name').click();pg.locator('#chat-info-date').click();assert pg.locator('#day-picker').is_visible()
- pg.keyboard.press('Escape');assert pg.locator('#day-picker').is_hidden()
- pg.locator('#older').click();pg.locator('[data-message-id="1"]').wait_for()
+ assert pg.locator('#day-load-older').is_visible() and not older_calls
+ pg.locator('#day-load-older').click();pg.get_by_text('Не удалось загрузить более ранние даты. Повторите попытку.').wait_for()
+ assert pg.locator('#day-picker').is_visible() and not pg.locator('#day-load-older').is_disabled()
+ fail_page[0]=False;pg.locator('#day-load-older').click();pg.locator('[data-pick-day="2026-12-20"]').wait_for()
+ assert pg.locator('#day-picker').is_visible() and pg.locator('#day-load-older').is_hidden()
+ assert older_calls==['before=3','before=3'] and pg.locator('#day-load-status').inner_text()==''
+ pg.locator('[data-pick-day="2026-12-20"]').click();assert pg.locator('#day-picker').is_hidden()
+ assert pg.evaluate('()=>document.activeElement.dataset.dayJump')=='2026-12-20'
  assert pg.locator('.day-divider').all_inner_texts()==['20 декабря 2026 г.','Вчера','Сегодня']
  assert pg.locator('[data-message-id]').count()==6
  pg.clock.set_fixed_time(__import__('datetime').datetime(2026,12,24,12,tzinfo=__import__('datetime').timezone.utc))
