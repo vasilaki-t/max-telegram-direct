@@ -1033,10 +1033,20 @@ function openMessageMenu(id){
   const m=rows.find(row=>String(row.id)===id),entry=messageEntry(id);if(!m||!entry)return;
   closeMessageMenu(false);const root=el("message-actions-list");
   const action=(kind,label)=>{const b=node("button",label,"quiet");b.type="button";b.dataset.messageAction=kind;root.append(b);return b;};
-  if(m.text){action("copy","⧉ Копировать текст");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
+  if(m.text){action("copy","⧉ Копировать текст");action("quote","❝ Вставить цитату текстом");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
   for(const [selector,label] of messageMenuMedia){const b=entry.querySelector(selector);if(b&&!b.disabled)action(selector,label);}
   if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
   messageMenu={id,epoch:sessionEpoch,seq:chatSeq};el("message-actions").showModal();root.firstElementChild.focus();
+}
+function insertPlainQuote(m){
+  if(!peer||phase!=="linked"||el("privacy-cover").open)return;
+  if(busy){notice("Дождитесь завершения отправки и повторите вставку цитаты.");return;}
+  const f=el("write"),p=f.selectionEnd??f.value.length,left=f.value.slice(0,p);
+  const author=m.out?"Вы":String(m.sender_name||"").replace(/[\r\n]+/g," ").trim();
+  const quote=(author?author+":\n":"")+m.text.replace(/\r\n?/g,"\n").split("\n").map(line=>"> "+line).join("\n");
+  const block=(left&&!left.endsWith("\n")?"\n\n":"")+quote+"\n\n";
+  if(f.value.length+block.length>f.maxLength){notice("Цитата не помещается в сообщение. Скопируйте нужную часть текста.");return;}
+  f.setRangeText(block,p,p,"end");f.dispatchEvent(new Event("input",{bubbles:true}));f.focus({preventScroll:true});f.setSelectionRange(p+block.length,p+block.length);
 }
 function messageMenuAction(e){
   const b=e.target.closest("[data-message-action]"),saved=messageMenu;if(!b||!saved)return;
@@ -1045,6 +1055,7 @@ function messageMenuAction(e){
   const m=rows.find(row=>String(row.id)===id);
   if(!m){closeMessageMenu(false);return;}
   if(kind==="copy"&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b);return;}
+  if(kind==="quote"&&m.text){closeMessageMenu(false);insertPlainQuote(m);return;}
   if(kind==="share"&&m.text){closeMessageMenu();shareMessageText(m.text);return;}
   if(kind==="select"&&m.text){closeMessageMenu();if(!selectionMode)setSelection(true);selectedMessages.add(id);paintSelection();messageEntry(id)?.querySelector("[data-select-message]")?.focus({preventScroll:true});return;}
   const valid=messageMenuMedia.some(([selector])=>selector===kind),target=valid&&messageEntry(id)?.querySelector(kind);

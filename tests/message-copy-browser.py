@@ -43,6 +43,22 @@ with sync_playwright() as p:
  pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="select"]').click()
  assert pg.locator('[data-select-message="2"]').get_attribute('aria-pressed')=='true'
  pg.locator('#selection-close').click()
+ # Inserting a quote is plain text, preserves existing selection/draft, never sends.
+ field=pg.locator('#write');field.fill('Черновик');field.evaluate('(f)=>f.setSelectionRange(0,8)')
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="quote"]').click()
+ expected='Черновик\n\n> Текст <script>\n> synthetic line\n\n'
+ assert field.input_value()==expected and field.evaluate('(f)=>f.selectionEnd')==len(expected)
+ assert pg.locator('#composer-count').inner_text()==str(len(expected))+' / 4096'
+ assert field.evaluate('(f)=>document.activeElement===f') and pg.evaluate('()=>copied.length')==2
+ assert pg.locator('#write script').count()==0
+ field.fill('x'*4090);pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="quote"]').click()
+ assert field.input_value()=='x'*4090
+ pg.get_by_text('Цитата не помещается',exact=False).wait_for()
+ field.fill('keep');pg.evaluate('()=>{busy=true}');pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="quote"]').click()
+ assert field.input_value()=='keep';pg.evaluate('()=>{busy=false;composerState()}')
+ field.fill('');pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="quote"]').click()
+ assert field.input_value()=='Вы:\n> Second text\n\n'
+ field.fill('')
 
  # Long touch opens only on stationary release, never executes actions.
  def touch_event(kind,x=12,y=15,pointer=11,primary=True):
