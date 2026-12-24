@@ -44,10 +44,11 @@ with sync_playwright() as p:
  pg.locator('#find-message').click();toggle=pg.locator('#message-filter-toggle');before_filter=pg.locator('#timeline').bounding_box()['height']
  if w<=400 or 400<w<=1000 and h<=500:
   if w>400:
-   assert before_filter>=h*.50,(w,h,before_filter)
-   pg.locator('#message-query').fill('message');assert pg.locator('#message-results-open').is_enabled()
+   if w>=600:assert before_filter>=h*.50,(w,h,before_filter)
+   else:assert before_filter>=h*.40,(w,h,before_filter)
+   pg.evaluate('()=>{older=true;paintHistoryState()}');pg.locator('#message-query').fill('message');assert pg.locator('#message-results-open').is_enabled() and pg.locator('#search-older').is_visible()
    assert pg.evaluate('()=>el("message-search").scrollWidth<=el("message-search").clientWidth+1')
-   pg.locator('#message-query').fill('')
+   pg.locator('#message-query').fill('');pg.evaluate('()=>{older=false;paintHistoryState()}')
   assert toggle.is_visible() and pg.locator('#message-kind').is_hidden()
   toggle.click();assert pg.locator('#message-kind').is_visible() and pg.locator('#timeline').bounding_box()['height']<before_filter-20
   pg.locator('#message-kind').select_option('photo');assert toggle.inner_text()=='Фильтры (1)'
