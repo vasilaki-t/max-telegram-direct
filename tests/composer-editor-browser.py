@@ -14,7 +14,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  if path.endswith('/send'):sends.append(route.request.post_data_json)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Editor test with very long chat title for narrow devices','preview':'Old','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':'message '+str(i)+' test '*12,'out':False} for i in range(1,50)], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Editor test with very long chat title for narrow devices','preview':'Old','unread':0},{'id':'2','title':'Other chat','preview':'Other','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':i,'text':'message '+str(i)+' test '*12,'out':False} for i in range(1,50)], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -43,6 +43,24 @@ with sync_playwright() as p:
  assert len(sends)==1 and sends[0]['text']=='One\nT'
  assert pg.locator('#composer-count').inner_text()=='0 / 4096'
  assert field.bounding_box()['height']<=initial+2
+ field.fill('ab');field.evaluate('(f)=>f.setSelectionRange(1,1)');pg.locator('#emoji-open').click()
+ assert pg.locator('#emoji-picker').is_visible()
+ pg.get_by_role('button',name='Улыбка',exact=True).click()
+ assert field.input_value()=='a🙂b'
+ pg.get_by_role('button',name='Сердце',exact=True).click()
+ pg.locator('#emoji-close').click()
+ assert field.input_value()=='a🙂❤️b' and field.evaluate('(f)=>f.selectionStart')==5
+ assert field.evaluate('(f)=>document.activeElement===f') and len(sends)==1
+ field.fill('x'*4095);pg.locator('#emoji-open').click()
+ pg.get_by_role('button',name='Улыбка',exact=True).click()
+ assert field.input_value()=='x'*4095 and 'лимит' in pg.locator('#emoji-status').inner_text()
+ pg.keyboard.press('Escape');assert not pg.locator('#emoji-picker').is_visible()
+ field.fill('abc');field.evaluate('(f)=>f.setSelectionRange(0,3)');pg.locator('#emoji-open').click();pg.get_by_role('button',name='Улыбка',exact=True).click();pg.locator('#emoji-close').click()
+ assert field.input_value()=='🙂' and len(sends)==1
+ pg.locator('#emoji-open').click();pg.evaluate('()=>hideScreen()');assert not pg.locator('#emoji-picker').is_visible();pg.locator('#show-screen').click()
+ assert field.input_value()=='🙂' and len(sends)==1
+ pg.locator('#emoji-open').click();pg.evaluate('()=>select("2")');assert not pg.locator('#emoji-picker').is_visible() and field.input_value()==''
+ pg.evaluate('()=>select("1")');assert field.input_value()=='🙂' and len(sends)==1
  field.fill('x'*4096);assert pg.locator('#composer-count').inner_text()=='4096 / 4096'
  pg.evaluate('()=>{const f=document.querySelector("#write");f.value="x".repeat(4097);f.dispatchEvent(new Event("input"));}')
  assert pg.locator('#send').is_disabled()

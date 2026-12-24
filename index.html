@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.5eb7b4e951c1021a.css"><script defer src="./assets/app.67e77db1f29178ce.js"></script>
+<link rel="stylesheet" href="./assets/app.38170566c422e7f9.css"><script defer src="./assets/app.777104c1deedf4b6.js"></script>
 </head>
 <body>
 <div id="app">
@@ -74,6 +74,7 @@
       <div id="download-progress" hidden><small id="download-label" role="status"></small><button id="download-cancel" type="button" class="quiet">Отменить</button></div>
       <form id="composer" hidden>
         <label class="sr-only" for="write">Сообщение</label>
+        <button id="emoji-open" type="button" class="quiet" aria-label="Эмодзи" aria-haspopup="dialog" title="Эмодзи">☺</button>
         <textarea id="write" rows="1" maxlength="4096" placeholder="Сообщение" aria-describedby="composer-count"></textarea>
         <button class="primary" id="send" type="submit" aria-label="Отправить сообщение" title="Отправить сообщение (Ctrl/⌘ + Enter)" disabled><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="23" height="23"><path fill="currentColor" d="M3 3.8 22 12 3 20.2 6.2 12 3 3.8Z"/><path d="M6.2 12h8.4" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/></svg></button>
         <div class="composer-meta"><small id="composer-shortcut">Ctrl/⌘ + Enter — отправить</small><small id="composer-count">0 / 4096</small></div>
@@ -82,6 +83,10 @@
     </article>
   </main>
 </div>
+<dialog id="emoji-picker" aria-labelledby="emoji-title">
+  <div class="photo-viewer-bar"><strong id="emoji-title">Эмодзи</strong><button id="emoji-close" type="button" class="quiet" aria-label="Закрыть эмодзи">×</button></div>
+  <div id="emoji-grid"></div><small id="emoji-status" role="status"></small>
+</dialog>
 <dialog id="day-picker" aria-labelledby="day-picker-title">
   <div class="photo-viewer-bar"><strong id="day-picker-title">Перейти к дате</strong><button id="day-picker-close" type="button" class="quiet" aria-label="Закрыть календарь">×</button></div>
   <small>Только загруженные сообщения. Чтобы найти более ранние даты, загрузите историю кнопкой «Раньше».</small>

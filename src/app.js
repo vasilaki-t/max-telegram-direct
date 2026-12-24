@@ -1,6 +1,7 @@
 "use strict";
 const el=(id)=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+let emojiSession=null;
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
 let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPending=false;
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
@@ -304,6 +305,7 @@ function composerState(){
   const status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
   el("send-status").textContent=status;show("send-status",!!status);
   send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096;
+  el("emoji-open").disabled=!peer||phase!=="linked"||busy;
   el("composer-count").textContent=text.length+" / 4096";
   el("composer-count").classList.toggle("near-limit",text.length>=4000);
   sizeComposer();
@@ -1372,9 +1374,28 @@ function setupPrivacy(){
     try{if(privacyAuto)localStorage.setItem("max-ui-privacy-auto","1");else localStorage.removeItem("max-ui-privacy-auto");}catch{}
   });
 }
+const emojiChoices=[["🙂","Улыбка"],["😀","Радость"],["😂","Смех"],["😍","Влюблённость"],["🥰","Объятия"],["😎","Очки"],["😉","Подмигивание"],["🤔","Размышление"],["😢","Грусть"],["😅","Неловкость"],["😮","Удивление"],["😴","Сон"],["👍","Палец вверх"],["👎","Палец вниз"],["👏","Аплодисменты"],["🙌","Ура"],["🙏","Спасибо"],["👋","Привет"],["❤️","Сердце"],["💙","Синее сердце"],["🔥","Огонь"],["🎉","Праздник"],["✨","Искры"],["💯","Сто"],["✅","Готово"],["⭐","Звезда"],["🎁","Подарок"],["☕","Кофе"],["🐶","Собака"],["🌲","Ёлка"]];
+function validEmojiSession(s){return s&&s.peer===peer&&s.epoch===sessionEpoch&&s.seq===chatSeq&&phase==="linked"&&!el("privacy-cover").open;}
+function closeEmojiPicker(restore=true){
+  const s=emojiSession;emojiSession=null;
+  const dialog=el("emoji-picker");if(dialog.open)dialog.close();el("emoji-status").textContent="";
+  if(restore&&validEmojiSession(s)){const f=el("write");f.focus({preventScroll:true});f.setSelectionRange(s.start,s.end);}
+}
+function openEmojiPicker(){
+  if(!peer||phase!=="linked"||busy||el("privacy-cover").open||el("emoji-picker").open)return;
+  const f=el("write");emojiSession={peer,epoch:sessionEpoch,seq:chatSeq,start:f.selectionStart,end:f.selectionEnd};
+  el("emoji-status").textContent="";el("emoji-picker").showModal();el("emoji-grid").firstElementChild.focus();
+}
+function insertEmoji(value){
+  const s=emojiSession;if(!validEmojiSession(s)){closeEmojiPicker(false);return;}
+  if(!el("emoji-picker").open||!emojiChoices.some(e=>e[0]===value))return;
+  const f=el("write");
+  if(f.value.length-(s.end-s.start)+value.length>f.maxLength){el("emoji-status").textContent="Достигнут лимит сообщения.";return;}
+  f.setRangeText(value,s.start,s.end,"end");s.start=s.end=f.selectionEnd;el("emoji-status").textContent="";f.dispatchEvent(new Event("input",{bubbles:true}));
+}
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
@@ -1418,7 +1439,7 @@ async function select(id,keyboard=false){
   if(normalizeChatSearch(el("search").value))rememberRecentSearch(id);closeRecentSearches();
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
+  el("copy-status").textContent="";resetSelection();closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
   pushBrowserChatMarker();paintRoomIdentity(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
@@ -1428,7 +1449,7 @@ function back(restoreFocus=false){
   browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
+  el("copy-status").textContent="";resetSelection();closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(focusSearchOnBack){focusSearchOnBack=false;if(phase==="linked")el("search").focus({preventScroll:true});}
   else if(restoreFocus&&phase==="linked"){
@@ -1694,6 +1715,11 @@ el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled||searchScan)return;b.disabled=true;
   try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;}
 });
+for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.setAttribute("aria-label",label);b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}
+el("emoji-open").addEventListener("click",openEmojiPicker);
+el("emoji-close").addEventListener("click",()=>closeEmojiPicker());
+el("emoji-picker").addEventListener("cancel",e=>{e.preventDefault();closeEmojiPicker();});
+el("emoji-picker").addEventListener("click",e=>{if(e.target===el("emoji-picker"))closeEmojiPicker();});
 el("write").addEventListener("input",composerState);
 el("write").addEventListener("keydown",e=>{
   if(e.key!=="Enter"||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
