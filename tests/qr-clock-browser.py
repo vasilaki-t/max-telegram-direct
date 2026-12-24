@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
 qr='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='
-state={'phase':'idle','qr':qr,'seconds':2}
+state={'phase':'idle','qr':qr,'seconds':2};held=[];hold=[False]
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -14,6 +14,7 @@ def mock(route):
  if u.hostname!='first.trycloudflare.com':return route.abort()
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+ if path=='/api/telegram/status' and hold[0]:held.append((route,headers));return
  if path=='/api/telegram/qr':state['phase']='qr'
  if path=='/api/telegram/cancel':state['phase']='idle'
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':state,'/api/telegram/qr':state,'/api/telegram/cancel':state}
@@ -34,4 +35,32 @@ with sync_playwright() as p:
  assert 'недоступен' in pg.locator('#expiry').inner_text()
  pg.locator('#cancel').click();pg.locator('#qr-panel').wait_for(state='hidden')
  assert pg.evaluate('()=>!qrIdentity&&qrExpires===0') and pg.locator('#qr').get_attribute('src') is None
+ state['seconds']=60;pg.locator('#link').click();pg.locator('#qr').wait_for(state='visible')
+ hold[0]=True;pg.locator('#check-connection').click()
+ pg.wait_for_function('()=>bg&&el("check-connection").disabled')
+ for _ in range(20):
+  if held:break
+  pg.wait_for_timeout(50)
+ assert len(held)==1
+ pg.locator('#cancel').click();pg.locator('#qr-panel').wait_for(state='hidden')
+ hold[0]=False;route,headers=held.pop(0)
+ route.fulfill(status=200,body=json.dumps({'phase':'qr','qr':qr,'seconds':60}),headers=headers,content_type='application/json')
+ pg.wait_for_function('()=>!bg')
+ assert pg.evaluate('()=>phase==="idle"&&!qrIdentity') and pg.locator('#check-connection').is_hidden()
+ # A stale error is no more authoritative than a stale QR response. Cancel then
+ # start a new QR before the old GET returns 401, and retain the newer state.
+ pg.locator('#link').click();pg.locator('#qr').wait_for(state='visible')
+ hold[0]=True;pg.locator('#check-connection').click()
+ for _ in range(20):
+  if held:break
+  pg.wait_for_timeout(50)
+ assert len(held)==1 and pg.locator('#check-connection').is_disabled()
+ pg.locator('#cancel').click();pg.locator('#qr-panel').wait_for(state='hidden')
+ pg.locator('#link').click();pg.locator('#qr').wait_for(state='visible')
+ hold[0]=False;route,headers=held.pop(0)
+ route.fulfill(status=401,body='{"detail":"expired old status"}',headers=headers,content_type='application/json')
+ pg.wait_for_function('()=>!bg')
+ assert pg.evaluate('()=>booted&&phase==="qr"&&!!qrIdentity') and pg.locator('#check-connection').is_enabled()
+ assert not pg.get_by_text('Сеанс истёк. Повторите вход.').is_visible()
+ pg.locator('#cancel').click();pg.locator('#qr-panel').wait_for(state='hidden')
  assert not errs,errs;print(w,'local QR countdown, stale reply never extends deadline, invalid/expired QR hidden, cancel clears');b.close()

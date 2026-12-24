@@ -7,6 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
+let loginStateRev=0;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -1692,8 +1693,14 @@ async function showNotifications(){
   el("notify").setAttribute("aria-pressed",String(p.enabled));
   el("notify").title=p.last==="error"?"Последнее уведомление MAX не принял. Проверьте настройки бота.":p.enabled?"Уведомления в MAX включены":"Уведомления в MAX выключены";
 }
+function paintConnectionCheck(){
+  const button=el("check-connection"),visible=booted&&(phase==="qr"||phase==="other");
+  show("check-connection",visible);
+  button.disabled=!visible||busy||bg||navigator.onLine===false||Date.now()<blockedUntil;
+  button.setAttribute("aria-busy",String(visible&&bg));
+}
 function paintSync(){
-  paintHistoryState();
+  paintConnectionCheck();paintHistoryState();
   const linked=phase==="linked";
   show("sync-bar",linked);
   if(!linked)return;
@@ -1749,7 +1756,8 @@ async function refreshLinked(force=false,initial=false){
   }
 }
 async function refreshState(){
-  const state=await api("telegram/status");
+  const rev=loginStateRev,state=await api("telegram/status");
+  if(rev!==loginStateRev)return;
   const before=phase;gate(state);
   if(state.phase==="linked"&&before!=="linked")await refreshLinked(true,true);
 }
@@ -1807,20 +1815,20 @@ el("direct-load")?.addEventListener("click",()=>{
   const target=new URL(apiOrigin);target.hash=launch.toString();location.replace(target.href);
 });
 el("link").addEventListener("click",async()=>{
-  if(busy||!booted)return;busy=true;notice();el("link").disabled=true;
+  if(busy||!booted)return;loginStateRev++;busy=true;paintConnectionCheck();notice();el("link").disabled=true;
   try{gate(await api("telegram/qr","POST"));if(phase==="linked")await refreshLinked(true,true);}
   catch(e){handle(e);}
-  finally{busy=false;el("link").disabled=!booted||phase==="other";}
+  finally{busy=false;el("link").disabled=!booted||phase==="other";paintConnectionCheck();}
 });
 el("password-panel").addEventListener("submit",async e=>{
-  e.preventDefault();if(busy)return;busy=true;notice();
+  e.preventDefault();if(busy)return;loginStateRev++;busy=true;paintConnectionCheck();notice();
   const input=el("password"), password=input.value;input.value="";
   try{gate(await api("telegram/password","POST",{password}));if(phase==="linked")await refreshLinked(true,true);}
-  catch(err){handle(err);}finally{busy=false;}
+  catch(err){handle(err);}finally{busy=false;paintConnectionCheck();}
 });
 el("cancel").addEventListener("click",async()=>{
-  if(busy)return;busy=true;
-  try{gate(await api("telegram/cancel","POST"));notice();}catch(e){handle(e);}finally{busy=false;}
+  if(busy)return;loginStateRev++;busy=true;paintConnectionCheck();
+  try{gate(await api("telegram/cancel","POST"));notice();}catch(e){handle(e);}finally{busy=false;paintConnectionCheck();}
 });
 el("notify").addEventListener("click",async()=>{
   if(busy||demo||browserSession||phase!=="linked")return;
@@ -2205,15 +2213,19 @@ el("messages").addEventListener("click",async(e)=>{
 });
 el("download-cancel").addEventListener("click",()=>cancelDownload("Загрузка отменена."));
 el("refresh-chats").addEventListener("click",()=>void refreshLinked(true));
+async function checkConnection(){
+  if(!booted||busy||bg||document.hidden||Date.now()<blockedUntil||navigator.onLine===false||!(phase==="qr"||phase==="other"))return;
+  const epoch=sessionEpoch,rev=loginStateRev;bg=true;paintConnectionCheck();
+  try{await refreshState();}
+  catch(e){if(epoch===sessionEpoch&&rev===loginStateRev)handle(e);}
+  finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
+}
+el("check-connection").addEventListener("click",()=>void checkConnection());
 window.addEventListener("offline",paintSync);
-window.addEventListener("online",()=>{paintSync();if(phase==="linked"){void refreshLinked(true);void processPictures();}});
-document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelMessagePress();if(privacyAuto&&phase==="linked")hideScreen();return;}if(!document.hidden){if(phase==="qr")paintQrClock();if(phase==="linked")void refreshLinked(true);}});
+window.addEventListener("online",()=>{paintSync();if(phase==="linked"){void refreshLinked(true);void processPictures();}else void checkConnection();});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelMessagePress();if(privacyAuto&&phase==="linked")hideScreen();return;}if(!document.hidden){if(phase==="qr")paintQrClock();if(phase==="linked")void refreshLinked(true);else void checkConnection();}});
 setInterval(async()=>{
   if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}
-  if(!booted||busy||bg||document.hidden||Date.now()<blockedUntil||navigator.onLine===false)return;
-  const epoch=sessionEpoch;bg=true;
-  try{if(phase==="qr"||phase==="other")await refreshState();}
-  catch(e){if(epoch===sessionEpoch)handle(e);}
-  finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
+  paintConnectionCheck();await checkConnection();
 },4000);
 setupTheme();setupTextSize();setupPrivacy();fitViewport();void boot();

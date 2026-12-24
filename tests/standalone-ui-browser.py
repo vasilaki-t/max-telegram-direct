@@ -8,7 +8,7 @@ with tempfile.TemporaryDirectory() as tmp:
  stage=Path(tmp)/'bundle'
  subprocess.run([sys.executable,str(root/'scripts/build-server-ui.py'),str(stage)],check=True)
  assert 'api-origin-config' not in (stage/'index.html').read_text()
- calls=[];state={'auth':False,'linked':False}
+ calls=[];state={'auth':False,'linked':False,'qr':False}
  def mock(route):
   req=route.request;u=urlparse(req.url);path=u.path
   if u.hostname!='browser-test.local':return route.abort()
@@ -22,8 +22,8 @@ with tempfile.TemporaryDirectory() as tmp:
    state['auth']=True;data={'ok':True}
   elif not state['auth']:status=401;data={'detail':'not signed in'}
   elif path=='/api/web/session':data={'ok':True,'browser':True}
-  elif path=='/api/telegram/status':data={'phase':'linked' if state['linked'] else 'idle'}
-  elif path=='/api/telegram/qr':state['linked']=True;data={'phase':'linked'}
+  elif path=='/api/telegram/status':data={'phase':'linked' if state['linked'] else 'other' if state['qr'] else 'idle'}
+  elif path=='/api/telegram/qr':state['qr']=True;data={'phase':'other'}
   elif path=='/api/dialogs':data={'dialogs':[{'id':'1','title':'Synthetic direct chat','preview':'Test','unread':1}]}
   elif path=='/api/dialogs/1/history':data={'messages':[{'id':1,'text':'Synthetic direct hello','out':False}],'older':False}
   elif path=='/api/telegram/notifications':data={'available':False,'enabled':False}
@@ -39,6 +39,13 @@ with tempfile.TemporaryDirectory() as tmp:
   assert pg.locator('#brand-title').inner_text()=='Telegram' and 'browser-test.local' in pg.locator('#browser-host').inner_text()
   pg.locator('#browser-key').fill('synthetic-browser-access-key-testing-only');pg.locator('#browser-auth-panel button').click()
   pg.locator('#link').wait_for(state='visible');pg.locator('#link').click()
+  pg.locator('#check-connection').wait_for(state='visible')
+  assert pg.locator('#link').is_disabled()
+  state['linked']=True;before=calls.count('/api/telegram/status')
+  pg.locator('#check-connection').click()
+  pg.locator('#workspace').wait_for(state='visible')
+  assert calls.count('/api/telegram/status')>before and pg.locator('#check-connection').is_hidden()
+  assert calls.count('/api/browser/auth')==1
   pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic direct hello').wait_for()
   assert pg.locator('[data-filter="unread"]').count()==1
   assert pg.evaluate('()=>JSON.stringify(globalThis.history.state)')=='{"telegramChatView":true}'
