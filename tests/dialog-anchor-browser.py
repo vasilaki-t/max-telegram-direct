@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
 now=datetime.now(timezone.utc).replace(second=0,microsecond=0)
+history_calls=[];global_fixture=[False]
 state={'ids':list(range(1,81)),'rename':{},'at':{1:now.isoformat(),2:(now-timedelta(days=2)).isoformat(),3:'broken',4:42}}
 def title(i):return state['rename'].get(i) or {12:"Семён Иванов",13:"Ёлка дома",14:"Иван Семёнов"}.get(i,f"Chat {i}")
 def mock(route):
@@ -17,6 +18,10 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':title(i),'preview':'Смета янвАрь' if i==12 else 'Test','unread':3 if i==1 else 0,'at':state['at'].get(i)} for i in state['ids']]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path.endswith('/history'):
+  history_calls.append(path)
+  if global_fixture[0]:
+   id=int(path.split('/')[3]);vals[path]={'messages':[{'id':1,'text':'Найдено Ёлочка <script>' if id==85 else 'Nothing','out':False}],'older':False}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -64,5 +69,18 @@ with sync_playwright() as p:
  state['ids'].remove(12);pg.evaluate('()=>listDialogs()')
  assert pg.locator('#room-name').inner_text()=='Новое название группы' and pg.locator('#room-avatar').is_visible()
  pg.evaluate('()=>back()');assert pg.locator('#room-name').get_attribute('title') is None
+ global_fixture[0]=True;before=len(history_calls)
+ pg.evaluate('''()=>{const original=window.fetch;window.fetch=(url,opts)=>String(url).endsWith("/api/dialogs/85/history")?new Promise((resolve,reject)=>{window.abortGlobalTest=()=>{window.fetch=original;reject(new Error("aborted"));};opts.signal.addEventListener("abort",window.abortGlobalTest,{once:true});}):original(url,opts);}''')
+ pg.locator('#global-message-open').click();q=pg.locator('#global-message-query');q.fill('елочка');pg.locator('#global-message-run').click()
+ pg.wait_for_function('()=>typeof abortGlobalTest==="function"');pg.evaluate('()=>hideScreen()')
+ assert pg.locator('#global-message-search').is_hidden() and q.input_value()=='' and pg.locator('#global-message-results li').count()==0
+ pg.locator('#show-screen').click();assert len(history_calls)==before
+ pg.locator('#global-message-open').click();q.fill('елочка')
+ assert len(history_calls)==before and pg.locator('#global-message-results li').count()==0
+ pg.locator('#global-message-run').click();pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов: 5")')
+ assert len(history_calls)==before+5 and pg.locator('[data-global-result="85:1"]').is_visible()
+ assert pg.locator('[data-global-result="85:1"] mark').inner_text()=='Ёлочка' and pg.locator('#global-message-results script').count()==0
+ pg.locator('[data-global-result="85:1"]').click();pg.wait_for_function('()=>peer==="85"&&el("messages").querySelector(".media-jump")')
+ assert pg.locator('#global-message-search').is_hidden() and q.input_value()=='' and pg.locator('#global-message-results li').count()==0
  assert not errors,errors
  print(w,h,'reordered list preserves visible anchor; top stays top; flexible search and focus restoration pass');b.close()

@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.68ecb4030000d85b.css"><script defer src="./assets/app.577f68c30af6ca15.js"></script>
+<link rel="stylesheet" href="./assets/app.1df9249b12fe59c1.css"><script defer src="./assets/app.4d0876b810c6a701.js"></script>
 </head>
 <body>
 <div id="app">
@@ -55,7 +55,7 @@
   <div id="sync-bar" hidden><small id="sync-label" role="status">Загрузка чатов…</small><button id="refresh-chats" type="button" class="quiet">Обновить</button></div>
   <main id="workspace" hidden>
     <aside class="left" aria-label="Список чатов">
-      <div class="searchline"><div class="list-heading"><h1>Чаты</h1><button id="list-options" type="button" class="quiet" aria-expanded="false" aria-controls="list-option-panel">Настройки</button></div><input id="search" type="search" aria-keyshortcuts="ArrowDown Enter Escape" placeholder="Найти среди чатов" aria-label="Найти среди чатов" title="Ctrl/⌘ + K — найти чат"><section id="recent-search-panel" hidden aria-label="Недавние результаты поиска"><div class="list-heading"><strong>Недавние</strong><button id="recent-search-clear" type="button" class="quiet">Очистить</button><button id="recent-search-close" type="button" class="quiet" aria-label="Закрыть недавние результаты">×</button></div><ul id="recent-search-list"></ul></section><div id="list-option-panel" hidden><label id="dialog-kind-option" for="dialog-kind">Тип чата <select id="dialog-kind" aria-label="Тип чата"><option value="all">Все типы</option><option value="direct">Личные и боты</option><option value="group">Группы и каналы</option></select></label><label id="search-preview-option"><input type="checkbox" id="search-preview"> Искать и в последнем сообщении</label><label id="favorite-first-option"><input type="checkbox" id="favorite-first"> Избранные чаты сверху · до выхода</label><label id="unread-first-option"><input type="checkbox" id="unread-first"> Непрочитанные чаты сверху · до выхода</label><label id="enter-send-option"><input type="checkbox" id="enter-send"> На ПК Enter отправляет (Shift+Enter — новая строка) · до выхода</label><label id="draft-preview-option"><input type="checkbox" id="draft-preview"> Показывать текст черновиков в списке · до выхода</label></div><small id="dialog-search-count" role="status" hidden></small></div>
+      <div class="searchline"><div class="list-heading"><h1>Чаты</h1><button id="list-options" type="button" class="quiet" aria-expanded="false" aria-controls="list-option-panel">Настройки</button></div><input id="search" type="search" aria-keyshortcuts="ArrowDown Enter Escape" placeholder="Найти среди чатов" aria-label="Найти среди чатов" title="Ctrl/⌘ + K — найти чат"><button id="global-message-open" type="button" class="quiet" aria-haspopup="dialog">Поиск по сообщениям</button><section id="recent-search-panel" hidden aria-label="Недавние результаты поиска"><div class="list-heading"><strong>Недавние</strong><button id="recent-search-clear" type="button" class="quiet">Очистить</button><button id="recent-search-close" type="button" class="quiet" aria-label="Закрыть недавние результаты">×</button></div><ul id="recent-search-list"></ul></section><div id="list-option-panel" hidden><label id="dialog-kind-option" for="dialog-kind">Тип чата <select id="dialog-kind" aria-label="Тип чата"><option value="all">Все типы</option><option value="direct">Личные и боты</option><option value="group">Группы и каналы</option></select></label><label id="search-preview-option"><input type="checkbox" id="search-preview"> Искать и в последнем сообщении</label><label id="favorite-first-option"><input type="checkbox" id="favorite-first"> Избранные чаты сверху · до выхода</label><label id="unread-first-option"><input type="checkbox" id="unread-first"> Непрочитанные чаты сверху · до выхода</label><label id="enter-send-option"><input type="checkbox" id="enter-send"> На ПК Enter отправляет (Shift+Enter — новая строка) · до выхода</label><label id="draft-preview-option"><input type="checkbox" id="draft-preview"> Показывать текст черновиков в списке · до выхода</label></div><small id="dialog-search-count" role="status" hidden></small></div>
       <div id="dialog-filters" role="group" aria-label="Фильтр чатов">
         <button type="button" class="quiet" data-filter="all" aria-pressed="true">Все</button>
         <button type="button" class="quiet" data-filter="unread" aria-pressed="false">Новые</button>
@@ -85,6 +85,12 @@
     </article>
   </main>
 </div>
+<dialog id="global-message-search" aria-labelledby="global-message-title">
+  <div class="photo-viewer-bar"><strong id="global-message-title">Поиск по сообщениям</strong><button id="global-message-close" class="quiet" type="button" aria-label="Закрыть поиск по чатам">×</button></div>
+  <small>Последние 40 сообщений в каждом из пяти недавних чатов. Это не полный поиск Telegram.</small>
+  <form id="global-message-form"><input id="global-message-query" type="search" maxlength="120" placeholder="Слово или фраза" aria-label="Текст для поиска в недавних чатах" autocomplete="off"><button id="global-message-run" class="quiet" type="submit" disabled>Найти</button></form>
+  <p id="global-message-status" role="status"></p><ul id="global-message-results" aria-label="Результаты поиска по чатам"></ul>
+</dialog>
 <dialog id="pending-review" aria-labelledby="pending-review-title">
   <div class="photo-viewer-bar"><strong id="pending-review-title">Неподтверждённое сообщение</strong><button id="pending-review-close" class="quiet" type="button" aria-label="Закрыть просмотр прежнего сообщения">×</button></div>
   <p>Сервер мог уже принять сообщение. Повтор использует прежний запрос, ваш новый черновик останется без изменений.</p>
