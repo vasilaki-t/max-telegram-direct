@@ -2704,12 +2704,18 @@ function handleDesktopKeys(e){
 }
 document.addEventListener("keydown",handleDesktopKeys);
 function focusDialog(button){if(button){button.focus();button.scrollIntoView({block:"nearest"});}}
-function resultListKeys(e,root,selector){
+function resultListKeys(e,root,selector,queryId=""){
   if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||el("privacy-cover").open)return;
   const current=e.target.closest(selector);
   if(!current||!root.contains(current)||!["ArrowUp","ArrowDown","Home","End"].includes(e.key))return;
   const list=[...root.querySelectorAll(selector)].filter(b=>!b.disabled),i=list.indexOf(current);
   if(i<0)return;
+  // Match dialog-list navigation: Up from the first search hit returns
+  // to the query, without closing the result view or changing filters.
+  if(i===0&&e.key==="ArrowUp"&&queryId){
+    const input=el(queryId);
+    if(input?.getClientRects().length){e.preventDefault();input.focus({preventScroll:true});return;}
+  }
   const next=e.key==="Home"?list[0]:e.key==="End"?list.at(-1):list[Math.max(0,Math.min(list.length-1,i+(e.key==="ArrowUp"?-1:1)))];
   e.preventDefault();focusDialog(next);
 }
@@ -2745,7 +2751,7 @@ el("global-message-query").addEventListener("keydown",e=>{if(e.key==="ArrowDown"
 el("global-message-search").addEventListener("cancel",e=>{e.preventDefault();closeGlobalMessageSearch();});
 el("global-message-search").addEventListener("click",e=>{if(e.target===el("global-message-search"))closeGlobalMessageSearch();});
 el("global-message-results").addEventListener("click",e=>void chooseGlobalMessage(e));
-el("global-message-results").addEventListener("keydown",e=>resultListKeys(e,el("global-message-results"),"[data-global-result]"));
+el("global-message-results").addEventListener("keydown",e=>resultListKeys(e,el("global-message-results"),"[data-global-result]","global-message-query"));
 el("list-options").addEventListener("click",()=>{
   const open=el("list-option-panel").hidden;show("list-option-panel",open);el("list-options").setAttribute("aria-expanded",String(open));
 });
@@ -2801,7 +2807,7 @@ el("bookmarks-close").addEventListener("click",()=>closeBookmarks());
 el("message-bookmarks").addEventListener("cancel",e=>{e.preventDefault();closeBookmarks();});
 el("message-bookmarks").addEventListener("click",e=>{if(e.target===el("message-bookmarks"))closeBookmarks();});
 el("bookmarks-list").addEventListener("click",chooseBookmark);
-el("bookmarks-list").addEventListener("keydown",e=>resultListKeys(e,el("bookmarks-list"),"[data-bookmark-message]"));
+el("bookmarks-list").addEventListener("keydown",e=>resultListKeys(e,el("bookmarks-list"),"[data-bookmark-message]","bookmarks-query"));
 el("bookmarks-query").addEventListener("input",paintBookmarks);
 el("bookmarks-query").addEventListener("keydown",e=>{
   if(e.defaultPrevented||e.isComposing||e.repeat||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!el("message-bookmarks").open||el("privacy-cover").open)return;
@@ -2924,7 +2930,7 @@ el("media-copy-all-links").addEventListener("click",()=>void copyCatalogLinks())
 el("media-load-photo-batch").addEventListener("click",loadCatalogPhotoBatch);
 el("media-load-older").addEventListener("click",()=>void loadMediaEarlier());
 el("media-month").addEventListener("change",()=>{mediaCopyEpoch++;mediaCopyStatus("");paintMediaBrowser();});
-el("media-list").addEventListener("keydown",e=>resultListKeys(e,el("media-list"),"[data-media-message]"));
+el("media-list").addEventListener("keydown",e=>resultListKeys(e,el("media-list"),"[data-media-message]","media-query"));
 el("media-query").addEventListener("keydown",e=>{
   if(e.defaultPrevented||e.isComposing||e.repeat||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!el("media-browser").open||el("privacy-cover").open)return;
   const results=el("media-list").querySelectorAll("[data-media-message]");

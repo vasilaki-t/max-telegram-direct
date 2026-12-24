@@ -115,7 +115,8 @@ with sync_playwright() as p:
  assert pg.locator('#bookmarks-status').inner_text().startswith('Найдено 1') and pg.locator('#bookmarks-list script').count()==0
  q.fill('no match');assert pg.get_by_text('В загруженных закладках ничего не найдено.').is_visible()
  q.fill('<script>');q.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.bookmarkMessage')=='1'
- q.focus();q.press('Enter');assert pg.locator('#message-bookmarks').is_hidden() and q.input_value()==''
+ pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.id')=='bookmarks-query' and q.input_value()=='<script>'
+ q.press('Enter');assert pg.locator('#message-bookmarks').is_hidden() and q.input_value()==''
  pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
 
  pg.locator('[data-bookmark-message="1"]').click();assert pg.locator('#message-bookmarks').is_hidden() and pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')

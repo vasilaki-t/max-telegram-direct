@@ -82,6 +82,9 @@ with sync_playwright() as p:
  assert history_calls[before:]==['/api/dialogs/86/history'] and pg.locator('[data-global-result="86:1"]').is_visible()
  assert 'Synthetic author' in pg.locator('[data-global-result="86:1"] small').inner_text()
  q.focus();q.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.globalResult')=='86:1'
+ pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.id')=='global-message-query' and q.input_value()=='Nothing'
+ assert len(history_calls)==before+1
+ q.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.globalResult')=='86:1'
  pg.locator('#global-message-close').click();pg.locator('#search').fill('');before=len(history_calls)
  pg.locator('#global-message-open').click();q.fill('елочка');assert scope.input_value()=='recent'
  assert len(history_calls)==before and pg.locator('#global-message-results li').count()==0

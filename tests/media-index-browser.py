@@ -78,6 +78,8 @@ with sync_playwright() as p:
  pg.keyboard.press('End');assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='1'
  pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='2'
  pg.keyboard.press('Home');assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='6'
+ pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.id')=='media-query' and month.input_value()=='all'
+ query.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='6'
  query.fill('');query.press('Enter');assert pg.locator('#media-browser').is_visible()
  query.fill('demo.pdf');query.press('Enter');assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="2"]').evaluate('(n)=>n.classList.contains("media-jump")')

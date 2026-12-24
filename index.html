@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.44384bc516a03443.css"><script defer src="./assets/app.a3561eb91f59ded2.js"></script>
+<link rel="stylesheet" href="./assets/app.44384bc516a03443.css"><script defer src="./assets/app.8e43d0fa1694e837.js"></script>
 </head>
 <body>
 <div id="app">
@@ -88,7 +88,7 @@
 <dialog id="global-message-search" aria-labelledby="global-message-title">
   <div class="photo-viewer-bar"><strong id="global-message-title">Поиск по сообщениям</strong><button id="global-message-close" class="quiet" type="button" aria-label="Закрыть поиск по чатам">×</button></div>
   <small>До 40 последних сообщений в каждом из максимум пяти выбранных чатов. Это не полный поиск Telegram.</small><label id="global-message-scope-label" for="global-message-scope">Где искать <select id="global-message-scope" aria-label="Область поиска"><option value="recent">Недавние чаты</option><option value="visible">Текущий список чатов</option><option value="favorite">Локальное избранное</option></select></label><small id="global-message-scope-count"></small>
-  <form id="global-message-form"><input id="global-message-query" type="search" maxlength="120" placeholder="Слово или фраза" aria-label="Текст для поиска в выбранных чатах" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><button id="global-message-run" class="quiet" type="submit" disabled>Найти</button></form>
+  <form id="global-message-form"><input id="global-message-query" aria-keyshortcuts="ArrowDown" type="search" maxlength="120" placeholder="Слово или фраза" aria-label="Текст для поиска в выбранных чатах" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><button id="global-message-run" class="quiet" type="submit" disabled>Найти</button></form>
   <p id="global-message-status" role="status"></p><ul id="global-message-results" aria-label="Результаты поиска по чатам"></ul>
 </dialog>
 <dialog id="pending-review" aria-labelledby="pending-review-title">
@@ -98,7 +98,7 @@
 </dialog>
 <dialog id="message-bookmarks" aria-labelledby="message-bookmarks-title">
   <div class="photo-viewer-bar"><strong id="message-bookmarks-title">Локальные закладки</strong><button id="bookmarks-close" type="button" class="quiet" aria-label="Закрыть закладки">×</button></div>
-  <small>Только до выхода. Не закрепляет сообщения в Telegram.</small><input id="bookmarks-query" type="search" placeholder="Найти в загруженных закладках" aria-label="Поиск загруженных закладок" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><p id="bookmarks-status" role="status"></p><ul id="bookmarks-list"></ul><button id="bookmarks-load-older" class="quiet" type="button" hidden>Загрузить более ранние закладки</button><button id="bookmarks-load-latest" class="quiet" type="button" hidden>К последним закладкам</button><p id="bookmarks-load-status" role="status"></p><button id="bookmarks-clear" class="quiet" type="button">Очистить закладки этого чата</button>
+  <small>Только до выхода. Не закрепляет сообщения в Telegram.</small><input id="bookmarks-query" aria-keyshortcuts="ArrowDown" type="search" placeholder="Найти в загруженных закладках" aria-label="Поиск загруженных закладок" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><p id="bookmarks-status" role="status"></p><ul id="bookmarks-list"></ul><button id="bookmarks-load-older" class="quiet" type="button" hidden>Загрузить более ранние закладки</button><button id="bookmarks-load-latest" class="quiet" type="button" hidden>К последним закладкам</button><p id="bookmarks-load-status" role="status"></p><button id="bookmarks-clear" class="quiet" type="button">Очистить закладки этого чата</button>
 </dialog>
 <dialog id="message-results" aria-labelledby="message-results-title">
   <div class="photo-viewer-bar"><strong id="message-results-title">Найденные сообщения</strong><button id="message-results-close" type="button" class="quiet" aria-label="Закрыть результаты">×</button></div>
@@ -133,7 +133,7 @@
     <button type="button" class="quiet" data-media-filter="audio" aria-pressed="false">Аудио</button>
     <button type="button" class="quiet" data-media-filter="video" aria-pressed="false">Видео</button>
   </div>
-  <input id="media-query" aria-keyshortcuts="ArrowDown Enter" title="Стрелка вниз — к результатам; Enter — к единственному сообщению" type="search" placeholder="Найти файл или ссылку" aria-label="Поиск вложений" autocomplete="off"><label id="media-month-label" for="media-month">Месяц <select id="media-month" aria-label="Месяц вложений"><option value="all">Все месяцы</option></select></label><small id="media-count" role="status">Только загруженная история.</small><button id="media-copy-all-links" type="button" class="quiet" hidden aria-label="Копировать уникальные ссылки из текущих результатов">Копировать ссылки</button><small id="media-copy-status" role="status" hidden></small><button id="media-load-photo-batch" type="button" class="quiet" aria-label="Загрузить до шести превью из текущей подборки фото" hidden>Загрузить превью</button>
+  <input id="media-query" aria-keyshortcuts="ArrowDown" aria-keyshortcuts="ArrowDown Enter" title="Стрелка вниз — к результатам; Enter — к единственному сообщению" type="search" placeholder="Найти файл или ссылку" aria-label="Поиск вложений" autocomplete="off"><label id="media-month-label" for="media-month">Месяц <select id="media-month" aria-label="Месяц вложений"><option value="all">Все месяцы</option></select></label><small id="media-count" role="status">Только загруженная история.</small><button id="media-copy-all-links" type="button" class="quiet" hidden aria-label="Копировать уникальные ссылки из текущих результатов">Копировать ссылки</button><small id="media-copy-status" role="status" hidden></small><button id="media-load-photo-batch" type="button" class="quiet" aria-label="Загрузить до шести превью из текущей подборки фото" hidden>Загрузить превью</button>
   <ul id="media-list" aria-label="Вложения; стрелки вверх и вниз, Home и End"></ul><button id="media-load-older" class="quiet" type="button" hidden>Загрузить предыдущие сообщения</button><small id="media-load-status" role="status"></small>
 </dialog>
 <dialog id="photo-viewer" aria-labelledby="photo-viewer-title">
