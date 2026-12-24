@@ -76,6 +76,11 @@ with sync_playwright() as p:
  pg.locator('[data-text-preview="3"]').click();pg.get_by_text('Просмотр текста доступен до 256 КБ. Скачайте файл отдельно.').wait_for()
  with pg.expect_download() as dl:pg.locator('[data-file="1"]').click()
  assert dl.value.path().read_bytes()==payload
- pg.locator('#chat-media').click();pg.locator('[data-catalog-action="text-preview"][data-catalog-id="1"]').click();pg.locator('#text-viewer').wait_for(state='visible');pg.evaluate('()=>back()')
+ pg.locator('#chat-media').click();pg.locator('[data-media-filter="file"]').click();pg.locator('#media-query').fill('sample')
+ pg.locator('[data-catalog-action="text-preview"][data-catalog-id="1"]').click();pg.locator('#text-viewer').wait_for(state='visible')
+ before=len(file_calls);pg.locator('#text-back-catalog').click()
+ assert pg.locator('#media-browser').is_visible() and pg.locator('#media-query').input_value()=='sample' and len(file_calls)==before
+ assert pg.evaluate('()=>document.activeElement.dataset.catalogId')=='1'
+ pg.locator('[data-catalog-action="text-preview"][data-catalog-id="1"]').click();pg.locator('#text-viewer').wait_for(state='visible');pg.evaluate('()=>back()')
  assert pg.locator('#text-viewer').is_hidden() and pg.locator('#text-viewer-content').text_content()==''
  assert not errors,errors;print(w,'literal UTF-8 preview, binary/size rejection, download unchanged and chat cleanup pass');b.close()

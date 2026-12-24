@@ -91,5 +91,12 @@ with sync_playwright() as p:
  assert not any(x.endswith('/file/4') for x in file_calls)
  pg.locator('#audio-close').click()
  assert pg.evaluate('()=>playbackPositions.size===1')
+ pg.locator('#chat-media').click();pg.locator('[data-media-filter="audio"]').click()
+ pg.locator('[data-catalog-action="audio"][data-catalog-id="3"]').click();pg.wait_for_function('()=>audioMid==="3"&&el("audio-player").readyState>=1')
+ before=len(file_calls);pg.locator('#audio-back-catalog').click()
+ assert pg.locator('#media-browser').is_visible() and pg.locator('[data-media-filter="audio"]').get_attribute('aria-pressed')=='true' and len(file_calls)==before
+ assert pg.evaluate('()=>document.activeElement.dataset.catalogId')=='3'
+ pg.locator('[data-catalog-action="audio"][data-catalog-id="3"]').click();pg.wait_for_function('()=>audioMid==="3"&&el("audio-player").readyState>=1')
+ pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click();assert pg.locator('#audio-back-catalog').is_hidden() and pg.evaluate('()=>audioCatalogReturn===null')
  pg.evaluate('()=>reset()');assert pg.evaluate('()=>playbackPositions.size===0&&mediaRates.audio===1&&mediaRates.video===1')
  assert not errors,errors;print(w,'explicit WAV playback, safe format guard, download unchanged and chat cleanup pass');b.close()
