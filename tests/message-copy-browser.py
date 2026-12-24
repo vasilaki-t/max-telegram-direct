@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-calls=[]
+calls=[];older_calls=[];state={"earlier":False}
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -14,7 +14,12 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
+ if path=='/api/dialogs/1/history' and u.query=='before=3':
+  older_calls.append(u.query)
+  if len(older_calls)==1:return route.fulfill(status=503,body='{}',headers=headers,content_type='application/json')
+  return route.fulfill(status=200,body=json.dumps({'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False}],'older':False}),headers=headers,content_type='application/json')
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0},{'id':'2','title':'Other','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/dialogs/2/history':{'messages':[{'id':1,'text':'Other message','out':False}],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path=='/api/dialogs/1/history' and state['earlier'] and not u.query:vals[path]['messages']=vals[path]['messages'][2:];vals[path]['older']=True
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -128,6 +133,16 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>messageBookmarks.size===0') and pg.locator('.message-bookmark-mark').count()==0
  assert filtered.is_hidden()
  pg.locator('#bookmarks-close').click()
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="bookmark"]').click()
+ state['earlier']=True;pg.evaluate('async()=>{await historyTail;rows=rows.filter(m=>m.id===3);older=true;renderMessages()}')
+ pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
+ load=pg.locator('#bookmarks-load-older');assert load.is_visible() and not older_calls
+ load.click();pg.wait_for_function('()=>el("bookmarks-load-status").textContent.includes("Повторите")');assert len(older_calls)==1 and not load.is_disabled()
+ q.fill('<script>');load.click();pg.locator('[data-bookmark-message="1"]').wait_for()
+ assert len(older_calls)==2 and load.is_hidden() and q.input_value()=='<script>'
+ state['earlier']=False
+ assert pg.locator('[data-bookmark-message="1"] mark').inner_text()=='<script>'
+ pg.locator('#bookmarks-clear').click();pg.locator('#bookmarks-close').click()
  pg.locator('[data-message-menu="1"]').click();pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-actions').is_hidden() and pg.locator('#privacy-cover').is_visible();pg.locator('#show-screen').click()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>back()');assert pg.locator('#message-actions').is_hidden()

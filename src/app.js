@@ -11,7 +11,7 @@ let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClear
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
-const messageBookmarks=new Map();let bookmarkSession=null,bookmarkRenderKey="";
+const messageBookmarks=new Map();let bookmarkSession=null,bookmarkRenderKey="",bookmarkPage=null;
 let messageResultSession=null,messageResultKey="",authorOptionsKey="",dateOptionsKey="";
 let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0,searchScan=null,searchScanResult="";
 let dialogFilter="all";
@@ -1078,7 +1078,7 @@ function paintUnreadMore(){
   const available=!!peer&&!!boundary?.partial&&older&&rows.length<=200;
   show("unread-more",available);
   button.textContent=loading?"Загрузка…":"Загрузить раньше";
-  button.disabled=!available||loading||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  button.disabled=!available||loading||bookmarkPage?.session.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
   button.setAttribute("aria-busy",String(loading));
 }
 async function loadUnreadEarlier(){
@@ -1091,7 +1091,7 @@ async function loadUnreadEarlier(){
   finally{if(unreadLoad===task){unreadLoad=null;paintUnreadMore();}}
 }
 function paintHistoryState(){
-  paintUnreadMore();paintMediaMore();paintDayMore();
+  paintUnreadMore();paintMediaMore();paintDayMore();paintBookmarkMore();
   const offline=navigator.onLine===false,waiting=Date.now()<blockedUntil;
   const label=!peer?"Откройте диалог, чтобы увидеть историю.":historyState==="loading"?"Загружаем историю…":historyState==="error"?(offline?"Нет сети. История не загружена.":waiting?"Сервер просит подождать.":"Не удалось загрузить историю."):"Нет сообщений";
   el("blank").textContent=label;show("blank",!rows.length);
@@ -1358,13 +1358,37 @@ function toggleBookmark(id){
 function closeBookmarks(restore=true){
   bookmarkSession=null;bookmarkRenderKey="";
   if(el("message-bookmarks").open)el("message-bookmarks").close();
-  el("bookmarks-list").replaceChildren();el("bookmarks-status").textContent="";el("bookmarks-query").value="";
+  el("bookmarks-list").replaceChildren();el("bookmarks-status").textContent="";el("bookmarks-query").value="";el("bookmarks-load-status").textContent="";paintBookmarkMore();
   if(restore&&peer)el("room-name").focus({preventScroll:true});
+}
+function paintBookmarkMore(){
+  const b=el("bookmarks-load-older"),loading=bookmarkPage?.session.seq===chatSeq;
+  const missingEarlier=rows.length&&chatBookmarks().some(x=>Number(x.id)<rows[0].id);
+  const available=el("message-bookmarks").open&&bookmarkSession?.peer===peer&&!!missingEarlier&&older&&rows.length<=200;
+  show("bookmarks-load-older",el("message-bookmarks").open&&(!!available||loading));
+  b.disabled=!available||loading||bookmarkPage?.session.seq===chatSeq||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  b.textContent=loading?"Загружаем историю…":"Загрузить более ранние закладки";
+  b.setAttribute("aria-busy",String(loading));
+}
+async function loadBookmarkEarlier(){
+  const b=el("bookmarks-load-older"),session=bookmarkSession;
+  if(b.hidden||b.disabled||!session||phase!=="linked"||el("privacy-cover").open)return;
+  const task={session};bookmarkPage=task;paintHistoryState();el("bookmarks-load-status").textContent="";
+  const current=()=>bookmarkPage===task&&bookmarkSession===session&&session.peer===peer&&session.seq===chatSeq&&session.epoch===sessionEpoch&&el("message-bookmarks").open&&!el("privacy-cover").open;
+  try{
+    await fetchHistory("older");
+    if(current())el("bookmarks-load-status").textContent="Предыдущие сообщения загружены. Закладки обновлены.";
+  }catch(e){
+    if(current()){
+      if(e.status===401)handle(e);
+      else{if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;el("bookmarks-load-status").textContent="Не удалось загрузить предыдущие сообщения. Повторите попытку.";paintSync();}
+    }
+  }finally{if(bookmarkPage===task){bookmarkPage=null;paintHistoryState();}}
 }
 function paintBookmarks(){
   if(!el("message-bookmarks").open)return;
   if(!bookmarkSession||bookmarkSession.peer!==peer||bookmarkSession.seq!==chatSeq||bookmarkSession.epoch!==sessionEpoch||phase!=="linked"){closeBookmarks(false);return;}
-  const q=normalizeChatSearch(el("bookmarks-query").value),ids=new Set(chatBookmarks().map(x=>x.id)),loaded=rows.filter(m=>ids.has(String(m.id))).reverse();
+  paintBookmarkMore();const q=normalizeChatSearch(el("bookmarks-query").value),ids=new Set(chatBookmarks().map(x=>x.id)),loaded=rows.filter(m=>ids.has(String(m.id))).reverse();
   const filtered=loaded.filter(m=>!q||[m.text,m.media?.label,m.sender_name,m.out?"Вы":""].some(value=>typeof value==="string"&&normalizeChatSearch(value).includes(q)));
   const items=filtered.map(m=>{const date=m.at?new Date(m.at):null,chars=Array.from(m.text||m.media?.label||(m.media?.image_id?"Фото":"Вложение")),snippet=q?messageResultSnippet(m,q):{text:chars.slice(0,100).join("")+(chars.length>100?"…":""),hitStart:-1,hitEnd:-1};return {id:String(m.id),meta:[m.out?"Вы":m.sender_name||"",localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):""].filter(Boolean).join(" · "),...snippet};});
   const loadedIds=new Set(loaded.map(item=>String(item.id))),missing=q?[]:[...ids].filter(id=>!loadedIds.has(id));
@@ -1441,7 +1465,7 @@ function paintMediaMore(){
   const button=el("media-load-older"),loading=mediaPage?.seq===chatSeq;
   const available=el("media-browser").open&&!!peer&&older&&rows.length<=200;
   show("media-load-older",available);
-  button.disabled=!available||loading||unreadLoad?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  button.disabled=!available||loading||bookmarkPage?.session.seq===chatSeq||unreadLoad?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
   button.textContent=loading?"Загружаем историю…":"Загрузить предыдущие сообщения";
   button.setAttribute("aria-busy",String(!!loading));
 }
@@ -2354,6 +2378,7 @@ el("bookmarks-query").addEventListener("keydown",e=>{
   else if(e.key==="Enter"&&results.length===1){e.preventDefault();results[0].click();}
 });
 el("bookmarks-clear").addEventListener("click",clearChatBookmarks);
+el("bookmarks-load-older").addEventListener("click",()=>void loadBookmarkEarlier());
 el("chat-info-date").addEventListener("click",()=>{closeChatInfo(false);openDayPicker();});
 el("chat-info-start").addEventListener("click",()=>{closeChatInfo(false);toLoadedStart();});
 el("chat-info-end").addEventListener("click",()=>{closeChatInfo(false);el("timeline").focus({preventScroll:true});void toLatest();});
@@ -2394,7 +2419,7 @@ el("retry-history").addEventListener("click",async()=>{
   try{await fetchHistory("open");}catch(e){handle(e);}
 });
 el("older").addEventListener("click",async()=>{
-  const b=el("older");if(b.disabled||searchScan||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
+  const b=el("older");if(b.disabled||searchScan||bookmarkPage?.session.seq===chatSeq||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
   try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;paintUnreadMore();}
 });
 for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.setAttribute("aria-label",label);b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}
