@@ -1487,21 +1487,45 @@ function closeMessageResults(restore=true){
   el("message-results-list").replaceChildren();
   if(restore&&peer&&!el("message-search").hidden&&!el("message-results-open").disabled)el("message-results-open").focus({preventScroll:true});
 }
+const resultSegmenter=typeof Intl.Segmenter==="function"?new Intl.Segmenter("ru",{granularity:"grapheme"}):null;
 function messageResultSnippet(m,q){
   const field=(q&&[m.text,m.media?.label,m.sender_name].find(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q)))||m.text||m.media?.label||m.sender_name||(m.media?.image_id?"Фото":m.media?"Вложение":"");
-  const chars=Array.from(field),idx=normalizeChatSearch(field).indexOf(q),start=Math.min(Math.max(0,chars.length-1),Math.max(0,idx-50));
-  return (start?"…":"")+chars.slice(start,start+160).join("")+(chars.length>start+160?"…":"");
+  const folded=field.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е");
+  // Common Cyrillic/Latin text maps directly to UTF-16 offsets. Avoid
+  // allocating per-character segments for every ordinary search result.
+  if(folded.length===field.length&&!/[\uD800-\uDFFF]/.test(field)&&!/\p{M}/u.test(field)){
+    const index=q?folded.indexOf(q):-1,start=Math.max(0,index-50),end=Math.min(field.length,start+160),prefix=start?"…":"";
+    return {text:prefix+field.slice(start,end)+(end<field.length?"…":""),hitStart:index<0?-1:prefix.length+index-start,hitEnd:index<0?-1:prefix.length+Math.min(end,index+q.length)-start};
+  }
+  const chars=resultSegmenter?Array.from(resultSegmenter.segment(field),x=>x.segment):Array.from(field.matchAll(/\P{M}\p{M}*|\p{M}+/gu),x=>x[0]);
+  // Normalize for matching, but retain original grapheme boundaries for the
+  // snippet, including decomposed accents and multi-codepoint emoji.
+  const offsets=[0];let normalized="";
+  if(q)for(const ch of chars){normalized+=ch.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е");offsets.push(normalized.length);}
+  const index=q?normalized.indexOf(q):-1,first=index<0?-1:offsets.findIndex((n,i)=>i>0&&n>index)-1;
+  let last=first;
+  if(first>=0){last=offsets.findIndex(n=>n>=index+q.length);if(last<0)last=chars.length;}
+  const start=Math.max(0,first-50),end=Math.min(chars.length,start+160),prefix=(start?"…":"");
+  const text=prefix+chars.slice(start,end).join("")+(chars.length>end?"…":"");
+  if(first<0||first>=end)return {text,hitStart:-1,hitEnd:-1};
+  const hitStart=prefix.length+chars.slice(start,first).join("").length,hitEnd=hitStart+chars.slice(first,Math.min(last,end)).join("").length;
+  return {text,hitStart,hitEnd};
+}
+function renderResultSnippet(item){
+  const span=node("span");
+  if(item.hitStart<0||item.hitEnd<=item.hitStart){span.textContent=item.text;return span;}
+  span.append(document.createTextNode(item.text.slice(0,item.hitStart)),node("mark",item.text.slice(item.hitStart,item.hitEnd),"message-search-hit"),document.createTextNode(item.text.slice(item.hitEnd)));return span;
 }
 function paintMessageResults(){
   if(!el("message-results").open)return;
   const s=messageResultSession;
   if(!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||el("message-search").hidden){closeMessageResults(false);return;}
   const q=normalizeChatSearch(el("message-query").value),byId=new Map(rows.map(m=>[String(m.id),m]));
-  const list=messageMatches.slice().reverse().map(id=>byId.get(id)).filter(Boolean).map(m=>{const date=m.at?new Date(m.at):null;return {id:String(m.id),author:m.out?"Вы":m.sender_name||"",date:localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"",text:messageResultSnippet(m,q)};});
+  const list=messageMatches.slice().reverse().map(id=>byId.get(id)).filter(Boolean).map(m=>{const date=m.at?new Date(m.at):null;return {id:String(m.id),author:m.out?"Вы":m.sender_name||"",date:localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"",...messageResultSnippet(m,q)};});
   const key=JSON.stringify([q,el("message-kind").value,el("message-author").value,el("message-date").value,messageMatch,list]);if(key===messageResultKey)return;messageResultKey=key;
   const root=el("message-results-list"),focus=document.activeElement?.dataset?.searchResult;root.replaceChildren();
   el("message-results-status").textContent="Только загруженная история · "+list.length;
-  for(const item of list){const li=node("li"),b=node("button",undefined,"quiet");b.type="button";b.dataset.searchResult=item.id;b.setAttribute("aria-current",String(item.id===messageMatch));const meta=node("small",[item.author,item.date].filter(Boolean).join(" · "));b.append(meta,node("span",item.text));li.append(b);root.append(li);}
+  for(const item of list){const li=node("li"),b=node("button",undefined,"quiet");b.type="button";b.dataset.searchResult=item.id;b.setAttribute("aria-current",String(item.id===messageMatch));const meta=node("small",[item.author,item.date].filter(Boolean).join(" · "));b.append(meta,renderResultSnippet(item));li.append(b);root.append(li);}
   if(focus)([...root.querySelectorAll("[data-search-result]")].find(b=>b.dataset.searchResult===focus)||el("message-results-close")).focus({preventScroll:true});
 }
 function openMessageResults(){

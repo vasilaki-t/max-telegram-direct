@@ -14,7 +14,7 @@ def mock(route):
  if url.hostname!='first.trycloudflare.com':return route.abort()
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'})
  headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
- messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('<script> ' if i==3 else '')+('long text '*12)),'out':i==51,'at':'2026-12-22T18:59:00Z' if i==3 else '2026-12-22T19:01:00Z' if i==50 else 'invalid' if i==11 else '2026-12-23T10:00:00Z',**({'sender':'101','sender_name':'Same name'} if i in (3,50) else {'sender':'202','sender_name':'Same name'} if i==25 else {'sender_name':'Same name'} if i==11 else {}),**({'media':{'image_id':'p1','label':'Photo'}} if i==3 else {})} for i in range(1,state['count']+1)]
+ messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('<script> ' if i==3 else '')+('long text '*12)+('👩🏽‍🚀'*250+' Cafe\u0301 ёЛка <script>' if i==12 else '')),'out':i==51,'at':'2026-12-22T18:59:00Z' if i==3 else '2026-12-22T19:01:00Z' if i==50 else 'invalid' if i==11 else '2026-12-23T10:00:00Z',**({'sender':'101','sender_name':'Same name'} if i in (3,50) else {'sender':'202','sender_name':'Same name'} if i==25 else {'sender_name':'Same name'} if i==11 else {}),**({'media':{'image_id':'p1','label':'Photo'}} if i==3 else {})} for i in range(1,state['count']+1)]
  values={'/api/mode':{'demo':False},'/api/auth':{'access':'fake-token'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test chat','preview':'Test','unread':0},{'id':'2','title':'Second chat','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':messages,'older':True},'/api/dialogs/2/history':{'messages':[{'id':20,'text':'Second chat message','out':False,'at':'2026-12-23T10:00:00Z'}],'older':False},'/api/telegram/notifications':{'enabled':False,'available':False}}
  route.fulfill(status=200,headers=headers,body=json.dumps(values.get(path,{})))
 with sync_playwright() as p:
@@ -51,10 +51,17 @@ with sync_playwright() as p:
  assert pg.locator('#message-results').is_visible() and pg.locator('.message-match-current').get_attribute('data-message-id')=='25'
 
  assert '<script>' in pg.locator('[data-search-result="3"]').inner_text() and pg.locator('#message-results-list script').count()==0
+ assert pg.locator('#message-results-list mark.message-search-hit').count()==4
+ assert all(x.lower()=='ключевое слово' for x in pg.locator('#message-results-list mark.message-search-hit').all_inner_texts())
  pg.locator('[data-search-result="50"]').focus();pg.evaluate('()=>fetchHistory("latest")')
  assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='50'
  pg.keyboard.press('End');pg.keyboard.press('Enter');assert pg.locator('#message-results').is_hidden()
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
+ pg.locator('#message-query').fill('café елка');pg.locator('#message-results-open').click()
+ result=pg.locator('[data-search-result="12"]')
+ assert result.locator('mark').inner_text()=='Cafe\u0301 ёЛка'
+ assert result.inner_text().find('…')>=0 and '<script>' in result.inner_text() and result.locator('script').count()==0
+ pg.locator('#message-results-close').click();pg.locator('#message-query').fill('КЛЮЧЕВОЕ слово')
  pg.locator('#message-results-open').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-results').is_hidden() and pg.locator('#message-results-list li').count()==0
  pg.locator('#show-screen').click()
  author=pg.locator('#message-author');assert author.is_visible()
