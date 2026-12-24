@@ -56,6 +56,17 @@ with sync_playwright() as p:
  month.select_option('2026-10');assert pg.locator('[data-media-message="2"]').is_visible()
  pg.locator('[data-media-filter="all"]').click();assert pg.locator('[data-media-message]').count()==2
  month.select_option('all');assert pg.locator('[data-media-message]').count()==5
+ query=pg.locator('#media-query');query.focus();query.press('ArrowDown')
+ assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='6'
+ pg.keyboard.press('End');assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='1'
+ pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='2'
+ pg.keyboard.press('Home');assert pg.evaluate('()=>document.activeElement.dataset.mediaMessage')=='6'
+ query.fill('');query.press('Enter');assert pg.locator('#media-browser').is_visible()
+ query.fill('demo.pdf');query.press('Enter');assert pg.locator('#media-browser').is_hidden()
+ assert pg.locator('[data-message-id="2"]').evaluate('(n)=>n.classList.contains("media-jump")')
+ assert not any('/file/' in path for path in calls)
+ pg.locator('#chat-media').click()
+
  assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
 
  pg.locator('[data-media-filter="audio"]').click();assert pg.locator('[data-media-message="5"]').is_visible() and pg.locator('[data-media-message]').count()==1

@@ -43,10 +43,17 @@ with sync_playwright() as p:
  assert pg.locator('#message-results').is_visible()
  assert pg.locator('[data-search-result]').evaluate_all('(xs)=>xs.map(x=>x.dataset.searchResult)')==['51','50','25','3']
  assert pg.locator('[data-search-result="25"]').get_attribute('aria-current')=='true'
+ assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='25'
+ pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='50'
+ pg.keyboard.press('Home');assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='51'
+ pg.keyboard.press('End');assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='3'
+ pg.keyboard.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='3'
+ assert pg.locator('#message-results').is_visible() and pg.locator('.message-match-current').get_attribute('data-message-id')=='25'
+
  assert '<script>' in pg.locator('[data-search-result="3"]').inner_text() and pg.locator('#message-results-list script').count()==0
  pg.locator('[data-search-result="50"]').focus();pg.evaluate('()=>fetchHistory("latest")')
  assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='50'
- pg.locator('[data-search-result="3"]').click();assert pg.locator('#message-results').is_hidden()
+ pg.keyboard.press('End');pg.keyboard.press('Enter');assert pg.locator('#message-results').is_hidden()
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
  pg.locator('#message-results-open').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-results').is_hidden() and pg.locator('#message-results-list li').count()==0
  pg.locator('#show-screen').click()

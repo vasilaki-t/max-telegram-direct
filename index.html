@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.a0efa3d20a771680.css"><script defer src="./assets/app.65ee02f67264bd61.js"></script>
+<link rel="stylesheet" href="./assets/app.a0efa3d20a771680.css"><script defer src="./assets/app.f2874c2908596799.js"></script>
 </head>
 <body>
 <div id="app">
@@ -89,7 +89,7 @@
 </dialog>
 <dialog id="message-results" aria-labelledby="message-results-title">
   <div class="photo-viewer-bar"><strong id="message-results-title">Найденные сообщения</strong><button id="message-results-close" type="button" class="quiet" aria-label="Закрыть результаты">×</button></div>
-  <small id="message-results-status" role="status">Только загруженная история</small><ul id="message-results-list"></ul>
+  <small id="message-results-status" role="status">Только загруженная история</small><ul id="message-results-list" aria-label="Результаты; стрелки вверх и вниз, Home и End"></ul>
 </dialog>
 <dialog id="emoji-picker" aria-labelledby="emoji-title">
   <div class="photo-viewer-bar"><strong id="emoji-title">Эмодзи</strong><button id="emoji-close" type="button" class="quiet" aria-label="Закрыть эмодзи">×</button></div>
@@ -120,8 +120,8 @@
     <button type="button" class="quiet" data-media-filter="audio" aria-pressed="false">Аудио</button>
     <button type="button" class="quiet" data-media-filter="video" aria-pressed="false">Видео</button>
   </div>
-  <input id="media-query" type="search" placeholder="Найти файл или ссылку" aria-label="Поиск вложений" autocomplete="off"><label id="media-month-label" for="media-month">Месяц <select id="media-month" aria-label="Месяц вложений"><option value="all">Все месяцы</option></select></label><small id="media-count" role="status">Только загруженная история.</small><small id="media-copy-status" role="status" hidden></small>
-  <ul id="media-list"></ul>
+  <input id="media-query" aria-keyshortcuts="ArrowDown Enter" title="Стрелка вниз — к результатам; Enter — к единственному сообщению" type="search" placeholder="Найти файл или ссылку" aria-label="Поиск вложений" autocomplete="off"><label id="media-month-label" for="media-month">Месяц <select id="media-month" aria-label="Месяц вложений"><option value="all">Все месяцы</option></select></label><small id="media-count" role="status">Только загруженная история.</small><small id="media-copy-status" role="status" hidden></small>
+  <ul id="media-list" aria-label="Вложения; стрелки вверх и вниз, Home и End"></ul>
 </dialog>
 <dialog id="photo-viewer" aria-labelledby="photo-viewer-title">
   <div class="photo-viewer-bar"><strong id="photo-viewer-title">Фото</strong><button id="photo-zoom" type="button" class="quiet" aria-pressed="false" aria-label="Увеличить превью вдвое">2×</button><button id="photo-save-preview" type="button" class="quiet" aria-label="Скачать загруженное превью JPEG" title="Скачать превью JPEG">↓</button><button id="photo-viewer-close" type="button" class="quiet" aria-label="Закрыть фото">×</button></div>
