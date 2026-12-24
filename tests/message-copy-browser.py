@@ -14,7 +14,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0},{'id':'2','title':'Other','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/dialogs/2/history':{'messages':[{'id':1,'text':'Other message','out':False}],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -76,8 +76,32 @@ with sync_playwright() as p:
   cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[pt]});pg.wait_for_timeout(650);cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
   pg.locator('#message-actions').wait_for(state='visible');pg.keyboard.press('Escape')
 
+ # Local bookmarks hold only chat and message IDs; no pinned-message API.
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="bookmark"]').click()
+ assert pg.locator('[data-message-id="1"] .message-bookmark-mark').count()==1
+ pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="bookmark"]').click()
+ pg.evaluate('()=>select("2")');pg.get_by_text('Other message',exact=True).wait_for()
+ assert not pg.locator('.message-bookmark-mark').count()
+ pg.locator('#room-name').click();assert pg.locator('#chat-info-bookmarks').is_hidden();pg.keyboard.press('Escape')
+ pg.evaluate('()=>select("1")');pg.locator('[data-message-id="1"] .message-bookmark-mark').wait_for()
+ assert pg.evaluate('()=>messageBookmarks.size===2&&[...messageBookmarks.values()].every(x=>Object.keys(x).sort().join(",")==="id,peer")')
+ assert pg.evaluate('()=>!Object.keys(localStorage).some(k=>k.includes("bookmark"))')
+ pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
+ assert pg.locator('#message-bookmarks').is_visible() and pg.locator('[data-bookmark-message]').evaluate_all('(xs)=>xs.map(x=>x.dataset.bookmarkMessage)')==['2','1']
+ assert '<script>' in pg.locator('[data-bookmark-message="1"]').inner_text() and pg.locator('#bookmarks-list script').count()==0
+ pg.locator('[data-bookmark-message="1"]').click();assert pg.locator('#message-bookmarks').is_hidden() and pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')
+ pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
+ pg.evaluate('()=>{rows=rows.filter(m=>m.id!==2);renderMessages()}')
+ assert pg.locator('#bookmarks-status').inner_text()=='Загружено 1 из 2 закладок'
+ pg.evaluate('()=>hideScreen()');assert pg.locator('#message-bookmarks').is_hidden() and pg.locator('#bookmarks-list li').count()==0
+ pg.locator('#show-screen').click()
+ pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click();pg.locator('#bookmarks-clear').click()
+ assert pg.locator('#bookmarks-status').inner_text()=='Загружено 0 из 0 закладок'
+ assert pg.evaluate('()=>messageBookmarks.size===0') and pg.locator('.message-bookmark-mark').count()==0
+ pg.locator('#bookmarks-close').click()
  pg.locator('[data-message-menu="1"]').click();pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-actions').is_hidden() and pg.locator('#privacy-cover').is_visible();pg.locator('#show-screen').click()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>back()');assert pg.locator('#message-actions').is_hidden()
+ pg.evaluate('()=>reset()');assert pg.evaluate('()=>messageBookmarks.size===0')
  assert '/api/dialogs/1/send'  not in calls and not errors, errors
  print(w,'explicit message copy, exact plain text, fallback, no network/send pass');b.close()

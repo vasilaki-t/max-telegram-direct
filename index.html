@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.02d42d970e815dd3.css"><script defer src="./assets/app.87aab17d20cf53cd.js"></script>
+<link rel="stylesheet" href="./assets/app.60846fce3d47b4c7.css"><script defer src="./assets/app.630c1be81e018e1d.js"></script>
 </head>
 <body>
 <div id="app">
@@ -83,6 +83,10 @@
     </article>
   </main>
 </div>
+<dialog id="message-bookmarks" aria-labelledby="message-bookmarks-title">
+  <div class="photo-viewer-bar"><strong id="message-bookmarks-title">Локальные закладки</strong><button id="bookmarks-close" type="button" class="quiet" aria-label="Закрыть закладки">×</button></div>
+  <small>Только до выхода. Не закрепляет сообщения в Telegram.</small><p id="bookmarks-status" role="status"></p><ul id="bookmarks-list"></ul><button id="bookmarks-clear" class="quiet" type="button">Очистить закладки этого чата</button>
+</dialog>
 <dialog id="message-results" aria-labelledby="message-results-title">
   <div class="photo-viewer-bar"><strong id="message-results-title">Найденные сообщения</strong><button id="message-results-close" type="button" class="quiet" aria-label="Закрыть результаты">×</button></div>
   <small id="message-results-status" role="status">Только загруженная история</small><ul id="message-results-list"></ul>
@@ -100,7 +104,7 @@
   <div class="photo-viewer-bar"><strong id="chat-info-title">Информация о чате</strong><button id="chat-info-close" type="button" class="quiet" aria-label="Закрыть информацию">×</button></div>
   <div id="chat-info-name" dir="auto"></div><small id="chat-info-last"></small>
   <dl id="chat-info-stats"></dl><small>Показаны данные только из загруженной истории.</small>
-  <div id="chat-info-actions"><button id="chat-info-search" class="quiet" type="button">Поиск сообщений</button><button id="chat-info-media" class="quiet" type="button">Вложения и ссылки</button><button id="chat-info-date" class="quiet" type="button">Перейти к дате</button><div class="adjacent-chat-actions"><button id="chat-info-prev" class="quiet" type="button" aria-keyshortcuts="Alt+ArrowUp" title="Alt + ↑">← Предыдущий чат</button><button id="chat-info-next" class="quiet" type="button" aria-keyshortcuts="Alt+ArrowDown" title="Alt + ↓">Следующий чат →</button></div></div>
+  <div id="chat-info-actions"><button id="chat-info-search" class="quiet" type="button">Поиск сообщений</button><button id="chat-info-media" class="quiet" type="button">Вложения и ссылки</button><button id="chat-info-date" class="quiet" type="button">Перейти к дате</button><button id="chat-info-bookmarks" class="quiet" type="button" hidden>Локальные закладки</button><div class="adjacent-chat-actions"><button id="chat-info-prev" class="quiet" type="button" aria-keyshortcuts="Alt+ArrowUp" title="Alt + ↑">← Предыдущий чат</button><button id="chat-info-next" class="quiet" type="button" aria-keyshortcuts="Alt+ArrowDown" title="Alt + ↓">Следующий чат →</button></div></div>
 </dialog>
 <dialog id="message-actions" aria-labelledby="message-actions-title">
   <div class="photo-viewer-bar"><strong id="message-actions-title">Действия сообщения</strong><button id="message-actions-close" type="button" class="quiet" aria-label="Закрыть действия">×</button></div>
