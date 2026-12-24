@@ -1194,7 +1194,7 @@ function paintChatInfo(){
   el("chat-info-last").textContent=localDay(date)?"Последнее сообщение: "+dayFormat.format(date)+" "+dateFormat.format(date):"";
   const records=mediaRecords(),counts=[["Сообщений загружено",rows.length],["Фото",records.filter(m=>m.categories.includes("photo")).length],["Файлы",records.filter(m=>m.categories.includes("file")).length],["Ссылки",records.reduce((sum,m)=>sum+m.links.length,0)]];
   if(d)counts.unshift(["Непрочитанных",d.unread]);
-  el("chat-info-date").disabled=!loadedDays().length;const root=el("chat-info-stats");root.replaceChildren();
+  el("chat-info-date").disabled=!loadedDays().length;el("chat-info-prev").disabled=!adjacentChatId(-1);el("chat-info-next").disabled=!adjacentChatId(1);const root=el("chat-info-stats");root.replaceChildren();
   for(const [label,count] of counts){root.append(node("dt",label),node("dd",String(count)));}
 }
 function closeChatInfo(restore=true){
@@ -1638,6 +1638,15 @@ el("unlink").addEventListener("click",async()=>{
   catch(e){handle(e);}finally{busy=false;}
 });
 function dialogButtons(){return Array.from(el("dialogs").querySelectorAll("[data-peer]"));}
+function adjacentChatId(step){
+  if(!peer||phase!=="linked"||browserBackPending)return null;
+  const ids=dialogButtons().map(b=>b.dataset.peer),i=ids.indexOf(peer);
+  return i<0?null:ids[i+step]||null;
+}
+function moveAdjacentChat(step){
+  const id=adjacentChatId(step);if(!id)return;
+  closeChatInfo(false);void select(id,true);
+}
 let focusSearchOnBack=false;
 function handleDesktopKeys(e){
   if(phase!=="linked"||e.defaultPrevented||e.repeat||e.isComposing||e.keyCode===229||document.querySelector("dialog[open]"))return;
@@ -1648,6 +1657,9 @@ function handleDesktopKeys(e){
     else el("search").focus({preventScroll:true});
   }else if(primary&&!e.altKey&&e.shiftKey&&key==="f"&&peer){
     e.preventDefault();if(el("message-search").hidden)openMessageSearch();else el("message-query").focus();
+  }else if(!primary&&e.altKey&&!e.shiftKey&&["arrowup","arrowdown"].includes(key)&&peer&&!e.target.closest("input,textarea,select,[contenteditable]")){
+    const step=key==="arrowup"?-1:1;
+    if(adjacentChatId(step)){e.preventDefault();moveAdjacentChat(step);}
   }else if(!primary&&e.altKey&&e.shiftKey&&key==="h"){
     e.preventDefault();hideScreen();
   }
@@ -1713,6 +1725,8 @@ el("day-picker-close").addEventListener("click",()=>closeDayPicker());
 el("day-picker").addEventListener("cancel",e=>{e.preventDefault();closeDayPicker();});
 el("day-picker").addEventListener("click",e=>{if(e.target===el("day-picker"))closeDayPicker();});
 el("day-picker-list").addEventListener("click",e=>{const b=e.target.closest("[data-pick-day]");if(b)jumpToDay(b.dataset.pickDay);});
+el("chat-info-prev").addEventListener("click",()=>moveAdjacentChat(-1));
+el("chat-info-next").addEventListener("click",()=>moveAdjacentChat(1));
 el("chat-info-date").addEventListener("click",()=>{closeChatInfo(false);openDayPicker();});
 el("room-name").addEventListener("click",openChatInfo);
 el("room-avatar").addEventListener("click",openChatInfo);

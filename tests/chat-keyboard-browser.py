@@ -60,5 +60,27 @@ with sync_playwright() as p:
  pg.locator('#recent-search-close').click();assert pg.locator('#recent-search-panel').is_hidden()
  search.fill('a');search.fill('');assert pg.locator('#recent-search-panel').is_visible()
  pg.locator('#recent-search-clear').click();assert pg.locator('#recent-search-panel').is_hidden() and pg.locator('#recent-search-list button').count()==0
+ # Adjacent-chat controls follow the actual visible list order without wrapping.
+ pg.locator('[data-peer="2"]').click();pg.wait_for_function('()=>peer==="2"')
+ pg.locator('#write').fill('Beta draft');pg.locator('#room-name').focus()
+ pg.keyboard.press('Alt+ArrowDown');pg.wait_for_function('()=>peer==="3"')
+ pg.keyboard.press('Alt+ArrowUp');pg.wait_for_function('()=>peer==="2"')
+ assert pg.locator('#write').input_value()=='Beta draft'
+ pg.locator('#write').focus();pg.keyboard.press('Alt+ArrowDown');assert pg.evaluate('()=>peer==="2"')
+ pg.locator('#room-name').dispatch_event('keydown',{'key':'ArrowDown','altKey':True,'isComposing':True});assert pg.evaluate('()=>peer==="2"')
+ pg.locator('#room-name').click();assert pg.locator('#chat-info').is_visible()
+ pg.keyboard.press('Alt+ArrowDown');assert pg.evaluate('()=>peer==="2"')
+ pg.locator('#chat-info-prev').click();pg.wait_for_function('()=>peer==="1"')
+ pg.locator('#room-name').click();assert pg.locator('#chat-info-prev').is_disabled()
+ pg.locator('#chat-info-next').click();pg.wait_for_function('()=>peer==="2"')
+ assert pg.locator('#write').input_value()=='Beta draft'
+ pg.evaluate('()=>{document.querySelector("#search").value="Beta";renderDialogs()}')
+ pg.locator('#room-name').focus();pg.keyboard.press('Alt+ArrowDown');assert pg.evaluate('()=>peer==="2"')
+ pg.locator('#room-name').click();assert pg.locator('#chat-info-prev').is_disabled() and pg.locator('#chat-info-next').is_disabled()
+ pg.keyboard.press('Escape');pg.evaluate('()=>{document.querySelector("#search").value="";renderDialogs()}')
+ pg.evaluate('()=>select("4",true)');pg.wait_for_function('()=>peer==="4"')
+ pg.keyboard.press('Alt+ArrowDown');assert pg.evaluate('()=>peer==="4"')
+ pg.locator('#room-name').click();assert pg.locator('#chat-info-next').is_disabled()
+ pg.keyboard.press('Escape')
  assert not errors,errors
  print(w,'keyboard search, arrow navigation, IME safety and focus restoration passed');b.close()
