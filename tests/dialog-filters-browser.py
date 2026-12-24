@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-state={'unread':2}
+state={'unread':2,'betaUnread':0}
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -13,7 +13,7 @@ def mock(route):
  if u.hostname!='first.trycloudflare.com':return route.abort()
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
- values={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Alpha','preview':'One','unread':state['unread']},{'id':'2','title':'Beta','preview':'Two','unread':0}]},'/api/telegram/notifications':{'available':False,'enabled':False},'/api/telegram/logout':{}}
+ values={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Alpha','preview':'One','unread':state['unread']},{'id':'2','title':'Beta','preview':'Two','unread':state['betaUnread']}]},'/api/telegram/notifications':{'available':False,'enabled':False},'/api/telegram/logout':{}}
  data=values.get(path,{'messages':[],'older':False})
  return route.fulfill(status=200,body=json.dumps(data),headers=headers,content_type='application/json')
 with sync_playwright() as p:
@@ -27,6 +27,16 @@ with sync_playwright() as p:
  pg.evaluate('()=>listDialogs()');assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='2'
  pg.locator('#favorite-first').uncheck();assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='1'
  pg.locator('#favorite-first').check();assert pg.locator('#list-options').inner_text()=='Настройки (1)'
+ # Sort unread chats from the real API counts; favorites have explicit priority.
+ pg.locator('#unread-first').check();assert pg.locator('#list-options').inner_text()=='Настройки (2)'
+ assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='2'
+ pg.locator('#favorite-first').uncheck();assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='1'
+ state.update(unread=0,betaUnread=3);pg.evaluate('()=>listDialogs()')
+ assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='2'
+ state.update(unread=2,betaUnread=2);pg.evaluate('()=>listDialogs()')
+ assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='1'
+ state['betaUnread']=0;pg.evaluate('()=>listDialogs()')
+ pg.locator('#unread-first').uncheck();pg.locator('#favorite-first').check()
  pg.locator('#favorite-first').press('Escape');assert pg.locator('#list-option-panel').is_hidden() and pg.locator('#list-options').get_attribute('aria-expanded')=='false'
  pg.locator('[data-filter="favorite"]').click();assert pg.locator('[data-peer="1"]').count()==0 and pg.locator('[data-peer="2"]').is_visible()
  pg.locator('#search').fill('Alpha');assert pg.get_by_text('Ничего не найдено').is_visible()
@@ -69,6 +79,6 @@ with sync_playwright() as p:
  assert pg.get_by_text('Нет непрочитанных чатов').is_visible()
  pg.locator('[data-filter="all"]').click();pg.locator('[data-peer="2"]').click();pg.locator('#write').fill('discard on logout')
  pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click();pg.locator('#gate').wait_for(state='visible')
- assert pg.evaluate('()=>drafts.size===0&&favorites.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()=='' and not pg.locator('#favorite-first').is_checked() and not pg.locator('#draft-preview').is_checked()
+ assert pg.evaluate('()=>drafts.size===0&&favorites.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()=='' and not pg.locator('#favorite-first').is_checked() and not pg.locator('#draft-preview').is_checked() and not pg.locator('#unread-first').is_checked()
  assert not errors,errors
  print(w,'unread/draft/favorite filters, search intersection, draft restore and logout cleanup pass');b.close()
