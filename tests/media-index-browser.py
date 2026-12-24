@@ -48,6 +48,17 @@ with sync_playwright() as p:
  assert links.nth(1).get_attribute('href')=='https://another.example/long?x=2'
  assert links.nth(0).get_attribute('target')=='_blank' and links.nth(0).get_attribute('rel')=='noopener noreferrer'
  assert links.nth(0).get_attribute('referrerpolicy')=='no-referrer'
+ pg.evaluate('()=>{window.linkCopies=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>linkCopies.push(t)}})}')
+ pg.locator('[data-catalog-copy-link="3:1"]').click();assert pg.evaluate('()=>linkCopies')==['https://another.example/long?x=2']
+ assert pg.locator('#media-copy-status').inner_text()=='Ссылка скопирована.'
+ pg.evaluate('()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("deny")}}});document.execCommand=(n)=>{linkCopies.push(document.activeElement.value);return n==="copy"}}')
+ pg.locator('[data-catalog-copy-link="3:0"]').click();assert pg.evaluate('()=>linkCopies.at(-1)')=='https://safe.example/path'
+ assert pg.locator('.clipboard-helper').count()==0
+ pg.evaluate('()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:()=>new Promise((_,reject)=>window.rejectLinkCopy=reject)}})}')
+ pg.locator('[data-catalog-copy-link="3:0"]').click();pg.locator('#media-browser-close').click()
+ pg.locator('#chat-media').click();pg.locator('[data-media-filter="link"]').click()
+ pg.evaluate('()=>rejectLinkCopy(Error("late denied"))')
+ assert pg.locator('#media-copy-status').is_hidden() and pg.evaluate('()=>linkCopies.length===2')
  assert pg.locator('#media-browser').is_visible()
  # A real click opens only the explicitly chosen link; intercept the popup on the test context.
  pg.context.route('https://safe.example/**',lambda route:route.fulfill(status=200,body='synthetic destination'))
@@ -57,7 +68,7 @@ with sync_playwright() as p:
  pg.locator('[data-media-filter="photo"]').click();assert pg.locator('[data-media-message="1"]').is_visible();assert pg.locator('[data-catalog-action="photo"]').count()==0;assert pg.locator('.catalog-photo-fallback').is_visible() and pg.locator('.catalog-photo img').count()==0
  pg.locator('[data-media-message="1"]').click();assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')
- assert pg.locator('#media-list li').count()==0 and pg.locator('#media-query').input_value()==''
+ assert pg.locator('#media-list li').count()==0 and pg.locator('#media-query').input_value()=='' and pg.locator('#media-copy-status').is_hidden()
  assert not any('/file/' in path for path in calls)
  pg.locator('#chat-media').click();pg.locator('[data-media-filter="audio"]').click();pg.locator('[data-catalog-action="audio"][data-catalog-id="5"]').click()
  pg.locator('#audio-viewer').wait_for(state='visible');pg.wait_for_function('()=>el("audio-player").readyState>=1')

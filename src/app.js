@@ -13,7 +13,7 @@ let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0
 let dialogFilter="all";
 let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessages=new Set();
 let lastSync=0,syncProblem=false,syncManual=false;
-let photoSwipe=null,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="";
+let photoSwipe=null,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
 const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
@@ -1042,7 +1042,7 @@ function paintMediaBrowser(){
     b.textContent=name+" ("+count+")";b.setAttribute("aria-pressed",String(f===mediaFilter));
   }
   el("media-count").textContent=matches.length+" · только в загруженной истории";
-  const root=el("media-list"),focused=document.activeElement?.dataset?.mediaMessage,activeAction=document.activeElement?.dataset?.catalogAction,activeId=document.activeElement?.dataset?.catalogId,activeLink=document.activeElement?.dataset?.catalogLink;root.replaceChildren();
+  const root=el("media-list"),focused=document.activeElement?.dataset?.mediaMessage,activeAction=document.activeElement?.dataset?.catalogAction,activeId=document.activeElement?.dataset?.catalogId,activeLink=document.activeElement?.dataset?.catalogLink,activeCopyLink=document.activeElement?.dataset?.catalogCopyLink;root.replaceChildren();
   root.classList.toggle("photo-grid",mediaFilter==="photo");
   for(const item of matches){
     const li=node("li"),b=node("button",undefined,"quiet");
@@ -1075,14 +1075,18 @@ function paintMediaBrowser(){
       for(const [i,entry] of item.links.entries()){
         const link=node("a",entry.label,"catalog-link");link.href=entry.href;link.target="_blank";
         link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.title=entry.href;
-        link.dataset.catalogLink=item.id+":"+i;link.setAttribute("aria-label","Открыть ссылку "+entry.href);actions.append(link);
+        const key=item.id+":"+i,row=node("div",undefined,"catalog-link-row");
+        link.dataset.catalogLink=key;link.setAttribute("aria-label","Открыть ссылку "+entry.href);
+        const copy=node("button","⧉","quiet catalog-copy-link");copy.type="button";copy.dataset.catalogCopyLink=key;
+        copy.setAttribute("aria-label","Копировать ссылку "+entry.href);copy.title="Копировать ссылку";
+        row.append(link,copy);actions.append(row);
       }
       li.append(actions);
     }
     root.append(li);
   }
   if(!matches.length)root.append(node("li",term?"В загруженных вложениях ничего не найдено.":"В загруженной истории ничего нет.","fine"));
-  if(focused||activeAction||activeLink)([...root.querySelectorAll("[data-media-message],[data-catalog-action],[data-catalog-link]")].find(b=>!b.disabled&&(focused?b.dataset.mediaMessage===focused:activeLink?b.dataset.catalogLink===activeLink:b.dataset.catalogAction===activeAction&&b.dataset.catalogId===activeId))||el("media-query")).focus({preventScroll:true});
+  if(focused||activeAction||activeLink||activeCopyLink)([...root.querySelectorAll("[data-media-message],[data-catalog-action],[data-catalog-link],[data-catalog-copy-link]")].find(b=>!b.disabled&&(focused?b.dataset.mediaMessage===focused:activeLink?b.dataset.catalogLink===activeLink:activeCopyLink?b.dataset.catalogCopyLink===activeCopyLink:b.dataset.catalogAction===activeAction&&b.dataset.catalogId===activeId))||el("media-query")).focus({preventScroll:true});
 }
 let dayPickerPeer="",dayPickerKey="",dayPickerOrigin="";
 function loadedDays(){
@@ -1142,16 +1146,31 @@ function openChatInfo(){
   chatInfoPeer=peer;const dialog=el("chat-info");if(!dialog.open)dialog.showModal();
   paintChatInfo();el("chat-info-close").focus();
 }
+function mediaCopyStatus(value){el("media-copy-status").textContent=value;show("media-copy-status",!!value);}
+async function copyCatalogLink(button){
+  if(!el("media-browser").open||!peer||phase!=="linked"||button.disabled)return;
+  const key=button.dataset.catalogCopyLink,split=key?.split(":");if(!split||split.length!==2)return;
+  const [id,index]=split,item=mediaRecords().find(m=>m.id===id),link=item?.links[Number(index)];
+  const anchor=[...el("media-list").querySelectorAll("[data-catalog-link]")].find(a=>a.dataset.catalogLink===key);
+  if(!link||!anchor||anchor.href!==link.href)return;
+  const href=anchor.href,epoch=sessionEpoch,seq=chatSeq,copyEpoch=mediaCopyEpoch;button.disabled=true;let ok=false;
+  try{
+    if(navigator.clipboard?.writeText)try{await navigator.clipboard.writeText(href);ok=true;}catch{}
+    if(epoch!==sessionEpoch||seq!==chatSeq||copyEpoch!==mediaCopyEpoch||!el("media-browser").open)return;
+    if(!ok)ok=fallbackCopy(href,el("media-browser"));
+    mediaCopyStatus(ok?"Ссылка скопирована.":"Буфер обмена недоступен. Можно открыть ссылку и скопировать адрес браузера.");
+  }finally{if(button.isConnected)button.disabled=false;}
+}
 function closeMediaBrowser(restoreFocus=true){
-  const dialog=el("media-browser");if(dialog.open)dialog.close();
-  el("media-list").replaceChildren();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";
+  mediaCopyEpoch++;const dialog=el("media-browser");if(dialog.open)dialog.close();
+  el("media-list").replaceChildren();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";mediaCopyStatus("");
   mediaFilter="all";mediaRenderKey="";el("media-query").value="";
   if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
 }
 function openMediaBrowser(){
   if(!peer||phase!=="linked")return;
   const dialog=el("media-browser");if(!dialog.open)dialog.showModal();
-  mediaFilter="all";mediaRenderKey="";el("media-query").value="";paintMediaBrowser();el("media-browser-close").focus();
+  mediaFilter="all";mediaRenderKey="";el("media-query").value="";mediaCopyStatus("");paintMediaBrowser();el("media-browser-close").focus();
 }
 function jumpToMediaMessage(id){
   closeMediaBrowser();
@@ -1672,9 +1691,10 @@ el("chat-media").addEventListener("click",openMediaBrowser);
 el("media-browser-close").addEventListener("click",()=>closeMediaBrowser());
 el("media-browser").addEventListener("cancel",e=>{e.preventDefault();closeMediaBrowser();});
 el("media-browser").addEventListener("click",e=>{if(e.target===el("media-browser"))closeMediaBrowser();});
-el("media-query").addEventListener("input",paintMediaBrowser);
-el("media-filters").addEventListener("click",e=>{const b=e.target.closest("[data-media-filter]");if(!b)return;mediaFilter=b.dataset.mediaFilter;paintMediaBrowser();});
+el("media-query").addEventListener("input",()=>{mediaCopyEpoch++;mediaCopyStatus("");paintMediaBrowser();});
+el("media-filters").addEventListener("click",e=>{const b=e.target.closest("[data-media-filter]");if(!b)return;mediaCopyEpoch++;mediaCopyStatus("");mediaFilter=b.dataset.mediaFilter;paintMediaBrowser();});
 el("media-list").addEventListener("click",e=>{
+  const copy=e.target.closest("[data-catalog-copy-link]");if(copy){void copyCatalogLink(copy);return;}
   const action=e.target.closest("[data-catalog-action]");
   if(action){
     if(action.disabled||!peer||phase!=="linked")return;
