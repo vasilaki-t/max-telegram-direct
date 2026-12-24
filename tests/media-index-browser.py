@@ -18,7 +18,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'text':'Link https://safe.example/path and https://another.example/long?x=2. javascript:alert(1)'},{'id':4,'text':'Plain text javascript:alert(9)'},{'id':5,'text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'at':'2026-10-15T12:00:00Z','text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'at':'2026-10-16T12:00:00Z','text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'at':'2026-11-15T12:00:00Z','text':'Link https://safe.example/path and https://another.example/long?x=2. javascript:alert(1)'},{'id':4,'text':'Plain text javascript:alert(9)'},{'id':5,'at':'2026-11-16T12:00:00Z','text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  if path.endswith('/file/2'):return route.fulfill(status=200,body=b'%PDF-synthetic',headers={**headers,'Content-Type':'application/octet-stream'})
  if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=sample.wav'})
  if path.endswith('/photo/1'):return route.fulfill(status=404,headers=headers)
@@ -47,6 +47,17 @@ with sync_playwright() as p:
  pg.locator('#chat-info-media').click()
  assert pg.locator('#chat-info').is_hidden() and pg.locator('#media-browser').is_visible()
  assert pg.locator('[data-media-message]').count()==5
+ assert pg.locator('#media-month option').evaluate_all('(xs)=>xs.map(x=>x.value)')==['all','2026-11','2026-10','unknown']
+ month=pg.locator('#media-month');month.select_option('2026-11')
+ assert pg.locator('[data-media-message]').evaluate_all('(xs)=>xs.map(x=>x.dataset.mediaMessage)')==['5','3']
+ pg.locator('[data-media-filter="file"]').click();assert pg.locator('[data-media-message]').count()==1
+ pg.locator('#media-query').fill('no match');assert pg.locator('[data-media-message]').count()==0 and month.input_value()=='2026-11'
+ pg.locator('#media-query').fill('');month.select_option('unknown');assert pg.locator('[data-media-message="6"]').is_visible()
+ month.select_option('2026-10');assert pg.locator('[data-media-message="2"]').is_visible()
+ pg.locator('[data-media-filter="all"]').click();assert pg.locator('[data-media-message]').count()==2
+ month.select_option('all');assert pg.locator('[data-media-message]').count()==5
+ assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
+
  pg.locator('[data-media-filter="audio"]').click();assert pg.locator('[data-media-message="5"]').is_visible() and pg.locator('[data-media-message]').count()==1
  pg.locator('[data-media-filter="video"]').click();assert pg.locator('[data-media-message="6"]').is_visible() and pg.locator('[data-media-message]').count()==1
  pg.locator('[data-media-filter="all"]').click();pg.locator('#media-query').fill('note report');assert pg.locator('[data-media-message="5"]').is_visible() and pg.locator('[data-media-message]').count()==1
@@ -90,7 +101,7 @@ with sync_playwright() as p:
  with pg.expect_download() as dl:pg.locator('[data-catalog-action="file"][data-catalog-id="2"]').click()
  assert dl.value.path().read_bytes()==b'%PDF-synthetic' and pg.locator('#media-browser').is_hidden()
  pg.locator('#room-name').click();pg.evaluate('()=>select("2")');assert pg.locator('#chat-info').is_hidden() and pg.locator('#chat-info-name').inner_text()==''
- assert pg.locator('#media-browser').is_hidden() and pg.locator('#media-list li').count()==0
+ assert pg.locator('#media-browser').is_hidden() and pg.locator('#media-list li').count()==0 and pg.locator('#media-month option').count()==0
  pg.locator('#chat-media').click();assert pg.get_by_text('В загруженной истории ничего нет.').is_visible()
  assert [path for path in calls if '/file/' in path]==['/api/dialogs/1/file/5','/api/dialogs/1/file/2']
  assert not errors,errors
