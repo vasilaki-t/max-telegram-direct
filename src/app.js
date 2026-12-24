@@ -357,7 +357,7 @@ function reviewPendingList(){
 }
 function closePendingReview(restore=true){
   pendingReview=null;const d=el("pending-review");if(d.open)d.close();
-  el("pending-review-text").textContent="";el("pending-review-count").textContent="";el("pending-review-retry").disabled=true;
+  el("pending-review-text").textContent="";el("pending-review-count").textContent="";el("pending-review-retry").disabled=true;el("pending-review-dismiss").disabled=true;
   show("pending-review-nav",false);el("pending-review-prev").disabled=true;el("pending-review-next").disabled=true;
   if(restore&&peer&&!el("review-pending-send").hidden)el("review-pending-send").focus({preventScroll:true});
 }
@@ -371,7 +371,7 @@ function paintPendingReview(){
   if(body.textContent!==value){body.textContent=value;body.scrollTop=0;}
   show("pending-review-nav",list.length>1);el("pending-review-count").textContent=(i+1)+" из "+list.length;
   el("pending-review-prev").disabled=i===0;el("pending-review-next").disabled=i===list.length-1;
-  el("pending-review-retry").disabled=busy||navigator.onLine===false||Date.now()<blockedUntil;
+  el("pending-review-retry").disabled=busy||navigator.onLine===false||Date.now()<blockedUntil;el("pending-review-dismiss").disabled=busy;
 }
 function stepPendingReview(delta){
   if(!el("pending-review").open||!validPendingReview())return;
@@ -393,10 +393,24 @@ function retryReviewedPending(){
   }
   closePendingReview(false);void sendComposerText(true);
 }
+function dismissReviewedPending(){
+  const r=pendingReview;
+  if(!el("pending-review").open||!validPendingReview()||busy||el("pending-review-dismiss").disabled)return;
+  if(!confirm("Убрать только локальную отметку? Это не отменяет и не удаляет сообщение в Telegram. Если отправить тот же текст позже, возможен дубль."))return;
+  if(pendingReview!==r||!validPendingReview()||busy)return;
+  const current=pending.get(peer),list=pendingOlder.get(peer);
+  if(current.key===r.key)completePending(peer);
+  else{
+    const i=list?.findIndex(x=>x.key===r.key)??-1;if(i<0)return;
+    list.splice(i,1);if(!list.length)pendingOlder.delete(peer);
+  }
+  const next=pending.get(peer);if(next)pendingReview.key=next.key;else closePendingReview(false);
+  composerState();notice("Локальная отметка убрана. Сообщение в Telegram не изменено.");
+}
 function paintRetryPending(){
   const button=el("retry-pending-send"),p=peer?pending.get(peer):undefined,text=el("write").value;
   const visible=!!peer&&phase==="linked"&&p?.status==="failed"&&p.text!==text;
-  const reviewVisible=visible||!!peer&&phase==="linked"&&p?.status==="failed"&&pendingOlderCount(peer)>0;
+  const reviewVisible=!!peer&&phase==="linked"&&p?.status==="failed";
   show("retry-pending-send",visible);show("review-pending-send",reviewVisible);
   el("review-pending-send").disabled=!reviewVisible||busy||el("privacy-cover").open;
   el("review-pending-send").textContent=reviewVisible&&pendingOlderCount(peer)?"Неподтверждённые ("+(1+pendingOlderCount(peer))+")":"Посмотреть прежний текст";
@@ -2779,6 +2793,7 @@ el("composer").addEventListener("submit",e=>{e.preventDefault();void sendCompose
 el("review-pending-send").addEventListener("click",openPendingReview);
 el("pending-review-close").addEventListener("click",()=>closePendingReview());
 el("pending-review-retry").addEventListener("click",retryReviewedPending);
+el("pending-review-dismiss").addEventListener("click",dismissReviewedPending);
 el("pending-review-prev").addEventListener("click",()=>stepPendingReview(-1));
 el("pending-review-next").addEventListener("click",()=>stepPendingReview(1));
 el("pending-review").addEventListener("cancel",e=>{e.preventDefault();closePendingReview();});

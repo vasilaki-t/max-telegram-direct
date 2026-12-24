@@ -97,12 +97,26 @@ with sync_playwright() as p:
  assert sends[-1][1]==new and 'Queued old' in retry.inner_text() and pg.locator('#write').input_value()=='Current draft'
  retry.click();pg.wait_for_function('()=>!busy');assert sends[-1][1]==queued and retry.is_hidden() and pg.locator('#write').input_value()=='Current draft'
  assert pg.evaluate('()=>!pendingOlder.size && !pending.size')
+ state['fail']=True;pg.locator('#write').fill('Keep same draft');pg.locator('#send').click();pg.wait_for_function('()=>!busy')
+ assert retry.is_hidden() and review.is_visible()
+ before=len(sends);review.click();pg.once('dialog',lambda d:d.accept());pg.locator('#pending-review-dismiss').click()
+ assert pg.locator('#pending-review').is_hidden() and len(sends)==before and pg.locator('#write').input_value()=='Keep same draft'
+ assert pg.evaluate('()=>!pending.has("1")') and not pg.locator('#send').is_disabled()
  state['fail']=True
  for i in range(8):
   pg.locator('#write').fill('Unconfirmed '+str(i));pg.locator('#send').click();pg.wait_for_function('()=>!busy')
  before=len(sends);pg.locator('#write').fill('Ninth new draft')
  assert pg.locator('#send').is_disabled() and 'лимит 8' in pg.locator('#send-status').inner_text()
  pg.evaluate('()=>sendComposerText()');assert len(sends)==before
+ review.click();pg.locator('#pending-review-next').click()
+ chosen=pg.locator('#pending-review-text').text_content();assert chosen=='Unconfirmed 0'
+ dismiss=pg.locator('#pending-review-dismiss')
+ pg.once('dialog',lambda d:d.dismiss());dismiss.click()
+ assert pg.locator('#pending-review-count').inner_text()=='2 из 8' and len(sends)==before
+ pg.once('dialog',lambda d:d.accept());dismiss.click()
+ assert pg.locator('#pending-review-count').inner_text()=='1 из 7' and len(sends)==before
+ assert pg.evaluate('()=>!reviewPendingList().some(x=>x.text==="Unconfirmed 0")') and pg.locator('#write').input_value()=='Ninth new draft'
+ pg.locator('#pending-review-close').click();assert not pg.locator('#send').is_disabled()
  state['fail']=False;retry.click();pg.wait_for_function('()=>!busy')
  assert not pg.locator('#send').is_disabled() and pg.locator('#write').input_value()=='Ninth new draft'
  pg.evaluate('()=>reset()');assert pg.evaluate('()=>!pendingOlder.size && !pending.size && !draftPositions.size')
