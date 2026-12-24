@@ -944,7 +944,7 @@ function rememberRecentSearch(id){
   recentSearchIds.unshift(id);if(recentSearchIds.length>8)recentSearchIds.length=8;
 }
 function paintRecentSearches(){
-  const matches=recentSearchIds.map(id=>dialogs.find(d=>d.id===id)).filter(Boolean);
+  const kind=el("dialog-kind").value,matches=recentSearchIds.map(id=>dialogs.find(d=>d.id===id)).filter(d=>d&&(kind==="all"||kind==="group"&&d.id.startsWith("-")||kind==="direct"&&!d.id.startsWith("-")));
   const visible=phase==="linked"&&recentSearchOpen&&!normalizeChatSearch(el("search").value)&&matches.length>0;
   show("recent-search-panel",visible);
   const key=visible?JSON.stringify(matches.map(d=>[d.id,d.title])):"";
@@ -976,13 +976,16 @@ function restoreHiddenDialogAnchor(){
 function renderDialogs(){
   paintRecentSearches();
   const term=normalizeChatSearch(el("search").value),tokens=term.split(/\s+/).filter(Boolean);
-  const root=el("dialogs");
-  const unreadCount=dialogs.filter(d=>d.unread>0).length;
-  const draftCount=dialogs.filter(d=>hasDraft(d.id)).length;
-  const favoriteCount=dialogs.filter(d=>favorites.has(d.id)).length;
-  const failedCount=dialogs.filter(d=>pending.get(d.id)?.status==="failed").length;
+  const root=el("dialogs"),kind=el("dialog-kind").value;
+  // The gateway returns Telegram's marked peer ID: negative chat/channel
+  // peers, positive user peers (including bots). Do not guess from titles.
+  const eligible=dialogs.filter(d=>kind==="all"||kind==="group"&&d.id.startsWith("-")||kind==="direct"&&!d.id.startsWith("-"));
+  const unreadCount=eligible.filter(d=>d.unread>0).length;
+  const draftCount=eligible.filter(d=>hasDraft(d.id)).length;
+  const favoriteCount=eligible.filter(d=>favorites.has(d.id)).length;
+  const failedCount=eligible.filter(d=>pending.get(d.id)?.status==="failed").length;
   const bookmarkCounts=new Map();for(const x of messageBookmarks.values())bookmarkCounts.set(x.peer,(bookmarkCounts.get(x.peer)||0)+1);
-  const bookmarkChatCount=dialogs.filter(d=>bookmarkCounts.has(d.id)).length;
+  const bookmarkChatCount=eligible.filter(d=>bookmarkCounts.has(d.id)).length;
   for(const b of el("dialog-filters").querySelectorAll("[data-filter]")){
     const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:f==="favorite"?favoriteCount:f==="failed"?failedCount:f==="bookmarks"?bookmarkChatCount:null;
     const label=f==="all"?"Все":f==="unread"?"Новые":f==="favorite"?"★":f==="failed"?"Не подтверждено":f==="bookmarks"?"Закладки":"Черновики";
@@ -994,20 +997,20 @@ function renderDialogs(){
   const includePreview=el("search-preview").checked;
   const titleMatch=d=>tokens.every(token=>normalizeChatSearch(d.title).includes(token));
   const previewMatch=d=>includePreview&&tokens.every(token=>normalizeChatSearch(d.title+" "+d.preview).includes(token));
-  const list=dialogs.filter(d=>(titleMatch(d)||previewMatch(d))&&
+  const list=eligible.filter(d=>(titleMatch(d)||previewMatch(d))&&
     (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)||dialogFilter==="failed"&&pending.get(d.id)?.status==="failed"||dialogFilter==="bookmarks"&&bookmarkCounts.has(d.id)));
   show("dialog-search-count",!!term);el("dialog-search-count").textContent="Найдено чатов: "+list.length+(includePreview?" · имя и последнее сообщение":" · имя");
   const favoriteFirst=el("favorite-first").checked,unreadFirst=el("unread-first").checked;
-  const selectedOptions=Number(includePreview)+Number(favoriteFirst)+Number(unreadFirst)+Number(el("enter-send").checked)+Number(el("draft-preview").checked);
+  const selectedOptions=Number(kind!=="all")+Number(includePreview)+Number(favoriteFirst)+Number(unreadFirst)+Number(el("enter-send").checked)+Number(el("draft-preview").checked);
   el("list-options").textContent="Настройки"+(selectedOptions?" ("+selectedOptions+")":"");
   if((favoriteFirst||unreadFirst)&&dialogFilter==="all")list.sort((a,b)=>(favoriteFirst?Number(favorites.has(b.id))-Number(favorites.has(a.id)):0)||(unreadFirst?Number(b.unread>0)-Number(a.unread>0):0));
   const now=new Date();
-  const key=JSON.stringify([term,includePreview,favoriteFirst,unreadFirst,el("draft-preview").checked,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id),pending.get(d.id)?.status||"",bookmarkCounts.get(d.id)||0])]);
+  const key=JSON.stringify([term,kind,includePreview,favoriteFirst,unreadFirst,el("draft-preview").checked,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id),pending.get(d.id)?.status||"",bookmarkCounts.get(d.id)||0])]);
   if(key===dialogRenderKey){
     if(peer&&el("draft-preview").checked){const current=[...root.querySelectorAll("[data-peer]")].find(b=>b.dataset.peer===peer)?.querySelector(".draft-indicator");if(current){const value=draftPreview(peer);if(current.textContent!==value)current.textContent=value;}}
     return;
   }
-  const view=JSON.stringify([term,includePreview,favoriteFirst,unreadFirst,dialogFilter]),sameView=view===dialogViewKey;
+  const view=JSON.stringify([term,kind,includePreview,favoriteFirst,unreadFirst,dialogFilter]),sameView=view===dialogViewKey;
   dialogRenderKey=key;dialogViewKey=view;
   const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite,bookmarkFocus=document.activeElement?.dataset?.openBookmarks;
   // The server may reorder recent dialogs on every refresh. Keep the first
@@ -2193,7 +2196,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){hiddenDialogAnchor=null;dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();pendingOlder.clear();playbackPositions.clear();mediaRates={audio:1,video:1};recentEmoji.length=0;paintRecentEmoji();messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){hiddenDialogAnchor=null;dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();pendingOlder.clear();playbackPositions.clear();mediaRates={audio:1,video:1};recentEmoji.length=0;paintRecentEmoji();messageBookmarks.clear();el("write").value="";el("search").value="";el("dialog-kind").value="all";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -2440,7 +2443,7 @@ el("recent-search-close").addEventListener("click",()=>{closeRecentSearches();el
 el("recent-search-clear").addEventListener("click",()=>{recentSearchIds.length=0;closeRecentSearches();el("search").focus({preventScroll:true});});
 el("recent-search-list").addEventListener("click",e=>{const b=e.target.closest("[data-recent-peer]");if(!b||!dialogs.some(d=>d.id===b.dataset.recentPeer))return;rememberRecentSearch(b.dataset.recentPeer);void select(b.dataset.recentPeer,e.detail===0);});
 el("recent-search-panel").addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.isComposing){e.preventDefault();closeRecentSearches();el("search").focus({preventScroll:true});recentSearchOpen=false;paintRecentSearches();}});
-el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);el("unread-first").addEventListener("change",renderDialogs);el("enter-send").addEventListener("change",()=>{paintSendShortcut();renderDialogs();});el("draft-preview").addEventListener("change",renderDialogs);
+el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("dialog-kind").addEventListener("change",()=>{closeRecentSearches();renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);el("unread-first").addEventListener("change",renderDialogs);el("enter-send").addEventListener("change",()=>{paintSendShortcut();renderDialogs();});el("draft-preview").addEventListener("change",renderDialogs);
 el("search").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
   const list=dialogButtons();
