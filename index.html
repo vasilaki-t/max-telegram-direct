@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.053b937a694c1444.css"><script defer src="./assets/app.c334f6b48fc2fea7.js"></script>
+<link rel="stylesheet" href="./assets/app.5ef053739356d308.css"><script defer src="./assets/app.8c3c6de7028b0a3d.js"></script>
 </head>
 <body>
 <div id="app">
@@ -87,8 +87,8 @@
 </div>
 <dialog id="global-message-search" aria-labelledby="global-message-title">
   <div class="photo-viewer-bar"><strong id="global-message-title">Поиск по сообщениям</strong><button id="global-message-close" class="quiet" type="button" aria-label="Закрыть поиск по чатам">×</button></div>
-  <small>Последние 40 сообщений в каждом из пяти недавних чатов. Это не полный поиск Telegram.</small>
-  <form id="global-message-form"><input id="global-message-query" type="search" maxlength="120" placeholder="Слово или фраза" aria-label="Текст для поиска в недавних чатах" autocomplete="off"><button id="global-message-run" class="quiet" type="submit" disabled>Найти</button></form>
+  <small>До 40 последних сообщений в каждом из максимум пяти выбранных чатов. Это не полный поиск Telegram.</small><label id="global-message-scope-label" for="global-message-scope">Где искать <select id="global-message-scope" aria-label="Область поиска"><option value="recent">Недавние чаты</option><option value="visible">Текущий список чатов</option><option value="favorite">Локальное избранное</option></select></label><small id="global-message-scope-count"></small>
+  <form id="global-message-form"><input id="global-message-query" type="search" maxlength="120" placeholder="Слово или фраза" aria-label="Текст для поиска в выбранных чатах" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><button id="global-message-run" class="quiet" type="submit" disabled>Найти</button></form>
   <p id="global-message-status" role="status"></p><ul id="global-message-results" aria-label="Результаты поиска по чатам"></ul>
 </dialog>
 <dialog id="pending-review" aria-labelledby="pending-review-title">
