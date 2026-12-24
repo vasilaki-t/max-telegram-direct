@@ -35,7 +35,13 @@ with sync_playwright() as p:
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="4"]').wait_for()
  pg.locator('#room-name').click()
  assert pg.locator('#chat-info').is_visible() and pg.locator('#chat-info-name').inner_text()=='Attachments'
- assert pg.locator('#chat-info-stats dd').all_inner_texts()==['0','6','1','3','2']
+ assert pg.locator('#chat-info-stats dd').all_inner_texts()==['0','6','1','3','2','1','1']
+ direct=pg.locator('[data-chat-media-kind="audio"]');direct.focus()
+ pg.evaluate('()=>paintChatInfo()');assert pg.evaluate('()=>document.activeElement.dataset.chatMediaKind')=='audio'
+ direct.click();assert pg.locator('#media-browser').is_visible() and pg.locator('[data-media-filter="audio"]').get_attribute('aria-pressed')=='true'
+ assert pg.locator('[data-media-message]').count()==1 and pg.locator('[data-media-message="5"]').is_visible()
+ assert not any('/file/' in path for path in calls)
+ pg.locator('#media-browser-close').click();pg.locator('#room-name').click()
  pg.locator('#chat-info-search').click();assert pg.locator('#message-search').is_visible() and pg.locator('#chat-info').is_hidden()
  kind=pg.locator('#message-kind');q=pg.locator('#message-query')
  for k,ids in [('photo',['1']),('file',['2','5','6']),('link',['3']),('audio',['5']),('video',['6'])]:
@@ -120,6 +126,9 @@ with sync_playwright() as p:
  pg.locator('#room-name').click();pg.evaluate('()=>select("2")');assert pg.locator('#chat-info').is_hidden() and pg.locator('#chat-info-name').inner_text()==''
  assert pg.locator('#media-browser').is_hidden() and pg.locator('#media-list li').count()==0 and pg.locator('#media-month option').count()==0
  pg.locator('#chat-media').click();assert pg.get_by_text('В загруженной истории ничего нет.').is_visible()
+ pg.locator('#media-browser-close').click();pg.locator('#room-name').click();pg.locator('[data-chat-media-kind="photo"]').click()
+ assert pg.locator('[data-media-filter="photo"]').get_attribute('aria-pressed')=='true' and pg.get_by_text('В загруженной истории ничего нет.').is_visible()
+
  assert [path for path in calls if '/file/' in path]==['/api/dialogs/1/file/5','/api/dialogs/1/file/2']
  pg.locator('#media-browser-close').click();older_chat[0]=True;pg.evaluate('()=>refreshLinked(true)')
  pg.locator('[data-message-id="41"]').wait_for();pg.locator('#chat-media').click()

@@ -1373,7 +1373,7 @@ function jumpToDay(key){
   const target=dayButton(key);closeDayPicker(false);if(!target)return;
   const rail=el("timeline");target.focus({preventScroll:true});rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-8;updateJump();
 }
-let chatInfoPeer="";
+let chatInfoPeer="",chatInfoStatsKey="";
 function paintChatInfo(){
   if(!el("chat-info").open)return;
   if(!peer||chatInfoPeer!==peer||phase!=="linked"){closeChatInfo(false);return;}
@@ -1381,13 +1381,21 @@ function paintChatInfo(){
   el("chat-info-name").textContent=name;
   const date=d?.at?new Date(d.at):null;
   el("chat-info-last").textContent=localDay(date)?"Последнее сообщение: "+dayFormat.format(date)+" "+dateFormat.format(date):"";
-  const records=mediaRecords(),counts=[["Сообщений загружено",rows.length],["Фото",records.filter(m=>m.categories.includes("photo")).length],["Файлы",records.filter(m=>m.categories.includes("file")).length],["Ссылки",records.reduce((sum,m)=>sum+m.links.length,0)]];
+  const records=mediaRecords(),counts=[["Сообщений загружено",rows.length],["Фото",records.filter(m=>m.categories.includes("photo")).length,"photo"],["Файлы",records.filter(m=>m.categories.includes("file")).length,"file"],["Ссылки",records.reduce((sum,m)=>sum+m.links.length,0),"link"],["Аудио",records.filter(m=>m.categories.includes("audio")).length,"audio"],["Видео",records.filter(m=>m.categories.includes("video")).length,"video"]];
   if(d)counts.unshift(["Непрочитанных",d.unread]);
-  const bookmarked=chatBookmarks().length;show("chat-info-bookmarks",bookmarked>0);el("chat-info-bookmarks").textContent="Локальные закладки ("+bookmarked+")";el("chat-info-date").disabled=!loadedDays().length;el("chat-info-prev").disabled=!adjacentChatId(-1);el("chat-info-next").disabled=!adjacentChatId(1);el("chat-info-unread-next").disabled=!nextUnreadChatId();const root=el("chat-info-stats");root.replaceChildren();
-  for(const [label,count] of counts){root.append(node("dt",label),node("dd",String(count)));}
+  const bookmarked=chatBookmarks().length;show("chat-info-bookmarks",bookmarked>0);el("chat-info-bookmarks").textContent="Локальные закладки ("+bookmarked+")";el("chat-info-date").disabled=!loadedDays().length;el("chat-info-prev").disabled=!adjacentChatId(-1);el("chat-info-next").disabled=!adjacentChatId(1);el("chat-info-unread-next").disabled=!nextUnreadChatId();const root=el("chat-info-stats"),key=JSON.stringify(counts);
+  if(key===chatInfoStatsKey)return;chatInfoStatsKey=key;
+  const focused=document.activeElement?.dataset?.chatMediaKind;root.replaceChildren();
+  for(const [label,count,kind] of counts){
+    const dd=node("dd");
+    if(kind){const b=node("button",String(count),"quiet chat-media-count");b.type="button";b.dataset.chatMediaKind=kind;b.setAttribute("aria-label",label+": "+count+" · открыть загруженные");dd.append(b);}
+    else dd.textContent=String(count);
+    root.append(node("dt",label),dd);
+  }
+  if(focused)([...root.querySelectorAll("[data-chat-media-kind]")].find(b=>b.dataset.chatMediaKind===focused)||el("chat-info-close")).focus({preventScroll:true});
 }
 function closeChatInfo(restore=true){
-  const dialog=el("chat-info");chatInfoPeer="";if(dialog.open)dialog.close();
+  const dialog=el("chat-info");chatInfoPeer="";chatInfoStatsKey="";if(dialog.open)dialog.close();
   el("chat-info-name").textContent="";el("chat-info-last").textContent="";el("chat-info-stats").replaceChildren();
   if(restore&&peer)el("room-name").focus({preventScroll:true});
 }
@@ -1417,10 +1425,10 @@ function closeMediaBrowser(restoreFocus=true){
   mediaFilter="all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();
   if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
 }
-function openMediaBrowser(){
-  if(!peer||phase!=="linked")return;
+function openMediaBrowser(filter="all"){
+  if(!peer||phase!=="linked"||el("privacy-cover").open)return;
   const dialog=el("media-browser");if(!dialog.open)dialog.showModal();
-  mediaFilter="all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();mediaCopyStatus("");paintMediaBrowser();el("media-browser-close").focus();
+  mediaFilter=["all","photo","file","link","audio","video"].includes(filter)?filter:"all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();mediaCopyStatus("");paintMediaBrowser();el("media-browser-close").focus();
 }
 function jumpToMediaMessage(id){
   closeMediaBrowser();
@@ -2046,6 +2054,11 @@ el("chat-info").addEventListener("cancel",e=>{e.preventDefault();closeChatInfo()
 el("chat-info").addEventListener("click",e=>{if(e.target===el("chat-info"))closeChatInfo();});
 el("chat-info-search").addEventListener("click",()=>{closeChatInfo(false);openMessageSearch();});
 el("chat-info-media").addEventListener("click",()=>{closeChatInfo(false);openMediaBrowser();});
+el("chat-info-stats").addEventListener("click",e=>{
+  const button=e.target.closest("[data-chat-media-kind]");
+  if(!button||!el("chat-info").open||chatInfoPeer!==peer||phase!=="linked"||el("privacy-cover").open)return;
+  const kind=button.dataset.chatMediaKind;closeChatInfo(false);openMediaBrowser(kind);
+});
 el("message-results-open").addEventListener("click",openMessageResults);
 el("message-results-close").addEventListener("click",()=>closeMessageResults());
 el("message-results").addEventListener("cancel",e=>{e.preventDefault();closeMessageResults();});
