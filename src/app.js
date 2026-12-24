@@ -1776,12 +1776,14 @@ function jumpToDay(key){
   const target=dayButton(key);closeDayPicker(false);if(!target)return;
   rememberJumpOrigin();const rail=el("timeline");target.focus({preventScroll:true});rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-8;updateJump();
 }
-let chatInfoPeer="",chatInfoStatsKey="";
+let chatInfoPeer="",chatInfoStatsKey="",revealDialogOnBack=null;
 function paintChatInfo(){
   if(!el("chat-info").open)return;
   if(!peer||chatInfoPeer!==peer||phase!=="linked"){closeChatInfo(false);return;}
   const d=dialogs.find(x=>x.id===peer),name=el("room-name").textContent;
   el("chat-info-name").textContent=name;
+  const favorite=el("chat-info-favorite"),starred=favorites.has(peer);favorite.disabled=!d;favorite.setAttribute("aria-pressed",String(starred));favorite.textContent=starred?"★ Убрать из избранного":"☆ В избранное до выхода";
+  el("chat-info-reveal").disabled=!d;
   const date=d?.at?new Date(d.at):null;
   el("chat-info-last").textContent=localDay(date)?"Последнее сообщение: "+dayFormat.format(date)+" "+dateFormat.format(date):"";
   const records=mediaRecords(),counts=[["Сообщений загружено",rows.length],["Фото",records.filter(m=>m.categories.includes("photo")).length,"photo"],["Файлы",records.filter(m=>m.categories.includes("file")).length,"file"],["Ссылки",records.reduce((sum,m)=>sum+m.links.length,0),"link"],["Аудио",records.filter(m=>m.categories.includes("audio")).length,"audio"],["Видео",records.filter(m=>m.categories.includes("video")).length,"video"]];
@@ -1796,6 +1798,16 @@ function paintChatInfo(){
     root.append(node("dt",label),dd);
   }
   if(focused)([...root.querySelectorAll("[data-chat-media-kind]")].find(b=>b.dataset.chatMediaKind===focused)||el("chat-info-close")).focus({preventScroll:true});
+}
+function favoriteChatFromInfo(){
+  if(!el("chat-info").open||chatInfoPeer!==peer||phase!=="linked"||el("privacy-cover").open||!dialogs.some(d=>d.id===peer))return;
+  if(favorites.has(peer))favorites.delete(peer);else favorites.add(peer);
+  renderDialogs();paintChatInfo();
+}
+function revealChatInList(){
+  if(!el("chat-info").open||chatInfoPeer!==peer||phase!=="linked"||el("privacy-cover").open||!dialogs.some(d=>d.id===peer))return;
+  revealDialogOnBack={id:peer,epoch:sessionEpoch};
+  closeChatInfo(false);dialogFilter="all";el("dialog-kind").value="all";el("search").value="";closeRecentSearches();renderDialogs();navigateBack();
 }
 function closeChatInfo(restore=true){
   const dialog=el("chat-info");chatInfoPeer="";chatInfoStatsKey="";if(dialog.open)dialog.close();
@@ -2253,12 +2265,15 @@ function back(restoreFocus=false){
   if(peer){rememberDraftPosition(peer);rememberReadingPosition(peer);}
   el("copy-status").textContent="";resetSelection();closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();restoreHiddenDialogAnchor();
-  if(focusSearchOnBack){focusSearchOnBack=false;if(phase==="linked")el("search").focus({preventScroll:true});}
+  const reveal=revealDialogOnBack;revealDialogOnBack=null;
+  if(reveal&&reveal.epoch===sessionEpoch&&reveal.id===previous&&phase==="linked"&&!el("privacy-cover").open){
+    focusSearchOnBack=false;const target=dialogButtons().find(b=>b.dataset.peer===reveal.id);target?.scrollIntoView({block:"center"});(target||el("search")).focus({preventScroll:true});
+  }else if(focusSearchOnBack){focusSearchOnBack=false;if(phase==="linked")el("search").focus({preventScroll:true});}
   else if(restoreFocus&&phase==="linked"){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){hiddenDialogAnchor=null;dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();draftPositions.clear();pending.clear();pendingOlder.clear();playbackPositions.clear();mediaRates={audio:1,video:1};recentEmoji.length=0;paintRecentEmoji();messageBookmarks.clear();el("write").value="";el("search").value="";el("dialog-kind").value="all";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){revealDialogOnBack=null;hiddenDialogAnchor=null;dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();draftPositions.clear();pending.clear();pendingOlder.clear();playbackPositions.clear();mediaRates={audio:1,video:1};recentEmoji.length=0;paintRecentEmoji();messageBookmarks.clear();el("write").value="";el("search").value="";el("dialog-kind").value="all";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -2567,6 +2582,8 @@ el("chat-info-end").addEventListener("click",()=>{closeChatInfo(false);el("timel
 el("room-name").addEventListener("click",openChatInfo);
 el("room-avatar").addEventListener("click",openChatInfo);
 el("chat-info-close").addEventListener("click",()=>closeChatInfo());
+el("chat-info-favorite").addEventListener("click",favoriteChatFromInfo);
+el("chat-info-reveal").addEventListener("click",revealChatInList);
 el("chat-info").addEventListener("cancel",e=>{e.preventDefault();closeChatInfo();});
 el("chat-info").addEventListener("click",e=>{if(e.target===el("chat-info"))closeChatInfo();});
 el("chat-info-search").addEventListener("click",()=>{closeChatInfo(false);openMessageSearch();});

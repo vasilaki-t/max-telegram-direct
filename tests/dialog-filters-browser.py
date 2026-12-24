@@ -87,7 +87,17 @@ with sync_playwright() as p:
  pg.locator('#search').fill('');pg.locator('[data-filter="all"]').click();pg.locator('#list-options').click();kind.select_option('direct')
  assert pg.locator('[data-peer]').evaluate_all('(xs)=>xs.map(x=>x.dataset.peer)')==['1','2']
  pg.locator('#list-options').click()
- pg.locator('[data-filter="all"]').click();pg.locator('[data-peer="2"]').click();pg.locator('#write').fill('discard on logout')
+ pg.locator('[data-filter="all"]').click();pg.locator('[data-peer="2"]').click();pg.locator('#write').fill('reveal draft')
+ pg.locator('#room-name').click();fav=pg.locator('#chat-info-favorite');assert fav.get_attribute('aria-pressed')=='false'
+ fav.click();assert fav.get_attribute('aria-pressed')=='true' and pg.evaluate('()=>favorites.has("2")')
+ fav.click();assert fav.get_attribute('aria-pressed')=='false'
+ pg.evaluate('()=>{dialogFilter="unread";el("search").value="absent";el("dialog-kind").value="group";renderDialogs()}')
+ assert pg.locator('[data-peer="2"]').count()==0
+ pg.locator('#chat-info-reveal').click();pg.wait_for_function('()=>!peer')
+ assert pg.locator('[data-peer="2"]').is_visible() and pg.locator('#search').input_value()=='' and kind.input_value()=='all'
+ assert pg.evaluate('()=>dialogFilter==="all"&&document.activeElement.dataset.peer==="2"')
+ pg.locator('[data-peer="2"]').click();assert pg.locator('#write').input_value()=='reveal draft'
+ pg.locator('#write').fill('discard on logout')
  pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click();pg.locator('#gate').wait_for(state='visible')
  assert pg.evaluate('()=>drafts.size===0&&favorites.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()=='' and not pg.locator('#favorite-first').is_checked() and not pg.locator('#draft-preview').is_checked() and not pg.locator('#unread-first').is_checked() and kind.input_value()=='all'
  assert not errors,errors
