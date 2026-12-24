@@ -513,6 +513,13 @@ function openPhotoViewer(key){
   if(!dialog.open)dialog.showModal();
   el("photo-viewer-close").focus();
 }
+function savePhotoPreview(){
+  if(!viewerKey||!peer||phase!=="linked"||!el("photo-viewer").open||el("privacy-cover").open)return;
+  const photo=availablePhotos().find(p=>p.key===viewerKey);
+  if(!photo||!photo.url.startsWith("blob:")||el("photo-viewer-image").getAttribute("src")!==photo.url)return;
+  // Preview endpoint validates JPEG bytes; do not pretend this cached image is the original.
+  const a=node("a");a.href=photo.url;a.download="telegram-preview.jpg";document.body.append(a);a.click();a.remove();
+}
 function stepPhotoViewer(delta){
   const photos=availablePhotos(),i=photos.findIndex(p=>p.key===viewerKey);
   if(i<0||!photos[i+delta])return;
@@ -1895,6 +1902,7 @@ el("photo-stage").addEventListener("pointerup",e=>{
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
   if(Math.abs(dx)>=45&&Math.abs(dx)>Math.abs(dy)*1.5)stepPhotoViewer(dx<0?1:-1);
 });
+el("photo-save-preview").addEventListener("click",savePhotoPreview);
 el("photo-viewer-close").addEventListener("click",()=>closePhotoViewer());
 el("photo-zoom").addEventListener("click",()=>setPhotoZoom(!el("photo-stage").classList.contains("zoomed")));
 el("photo-viewer-prev").addEventListener("click",()=>stepPhotoViewer(-1));

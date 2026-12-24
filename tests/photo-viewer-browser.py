@@ -23,7 +23,7 @@ def mock(route):
  route.fulfill(status=200,headers=headers,body=json.dumps(values.get(path,{})))
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
- pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click()
  pg.locator('.photo-preview').last.wait_for()
  for i in range(2):
@@ -40,6 +40,11 @@ with sync_playwright() as p:
  pg.wait_for_function('()=>document.querySelector("#photo-viewer-image").naturalWidth===40')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  assert pg.locator('#photo-viewer-prev').is_disabled()
+ before=len([r for r in requests if '/photo/' in r[1] or '/file/' in r[1]])
+ with pg.expect_download() as dl:pg.locator('#photo-save-preview').click()
+ assert dl.value.suggested_filename=='telegram-preview.jpg' and dl.value.path().read_bytes()==jpeg
+ assert len([r for r in requests if '/photo/' in r[1] or '/file/' in r[1]])==before
+ assert pg.locator('#photo-viewer').is_visible()
  def swipe(dx,dy=0,secondary=False):
   pg.evaluate("""([dx,dy,secondary])=>{const e=el("photo-stage"),fire=(type,id,x,y,primary=true)=>e.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:"touch",isPrimary:primary,clientX:x,clientY:y,bubbles:true}));fire("pointerdown",1,150,150);if(secondary)fire("pointerdown",2,155,155,false);fire("pointerup",1,150+dx,150+dy);}""",[dx,dy,secondary])
  swipe(-90,5);assert pg.locator('#photo-viewer-count').inner_text().startswith('2 из 2')
@@ -83,4 +88,5 @@ with sync_playwright() as p:
  assert pg.locator('#photo-viewer').is_hidden()
  assert pg.locator('#photo-viewer-image').get_attribute('src') is None
  assert len([r for r in requests if '/photo/' in r[1]])==2
+ assert not any('/file/' in r[1] for r in requests)
  assert not errs,errs;print(w,'photo preview zoom, pan, navigation, cached JPEG and modal cleanup OK');b.close()
