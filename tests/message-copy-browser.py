@@ -158,6 +158,12 @@ with sync_playwright() as p:
  pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click();pg.locator('#bookmarks-clear').click()
  assert pg.locator('#bookmarks-status').inner_text()=='Загружено 0 из 0 закладок'
  assert pg.evaluate('()=>messageBookmarks.size===0') and pg.locator('.message-bookmark-mark').count()==0
+ assert pg.locator('#bookmarks-clear').inner_text()=='Вернуть закладки (1)' and pg.locator('#bookmarks-clear').is_enabled()
+ before=len(calls);pg.locator('#bookmarks-clear').click()
+ assert pg.evaluate('()=>messageBookmarks.size===1&&bookmarkClearUndo===null') and pg.locator('.message-bookmark-mark').count()==1
+ # Only unrelated ordinary synchronization may occur while restoring.
+ assert set(calls[before:])<={'/api/dialogs/1/history','/api/dialogs','/api/telegram/notifications'} and pg.locator('#bookmarks-clear').inner_text()=='Очистить закладки этого чата'
+ pg.locator('#bookmarks-clear').click();assert pg.evaluate('()=>messageBookmarks.size===0')
  assert filtered.is_hidden()
  pg.locator('#bookmarks-close').click()
  pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="bookmark"]').click()
@@ -177,7 +183,7 @@ with sync_playwright() as p:
  latest.click();pg.locator('[data-bookmark-message="2"]').wait_for()
  assert latest.is_hidden() and pg.evaluate('()=>!historyWindow&&messageBookmarks.size===2')
  assert pg.locator('[data-bookmark-message="1"]').is_visible() and pg.locator('#bookmarks-load-status').inner_text().startswith('Последние сообщения загружены')
- pg.locator('#bookmarks-clear').click();pg.locator('#bookmarks-close').click()
+ pg.locator('#bookmarks-clear').click();assert pg.locator('#bookmarks-clear').inner_text()=='Вернуть закладки (2)';pg.locator('#bookmarks-close').click();assert pg.evaluate('()=>bookmarkClearUndo===null')
  pg.locator('[data-message-menu="1"]').click();pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-actions').is_hidden() and pg.locator('#privacy-cover').is_visible();pg.locator('#show-screen').click()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>back()');assert pg.locator('#message-actions').is_hidden()

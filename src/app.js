@@ -1759,6 +1759,7 @@ function messageMenuAction(e){
   const valid=messageMenuMedia.some(([selector])=>selector===kind),target=valid&&messageEntry(id)?.querySelector(kind);
   closeMessageMenu();if(target&&!target.disabled)target.click();
 }
+let bookmarkClearUndo=null;
 function bookmarkKey(id){return JSON.stringify([peer,id]);}
 function chatBookmarks(){return [...messageBookmarks.values()].filter(x=>x.peer===peer);}
 function toggleBookmark(id){
@@ -1769,7 +1770,7 @@ function toggleBookmark(id){
   renderDialogs();
 }
 function closeBookmarks(restore=true){
-  bookmarkSession=null;bookmarkRenderKey="";
+  bookmarkSession=null;bookmarkRenderKey="";bookmarkClearUndo=null;el("bookmarks-clear").textContent="Очистить закладки этого чата";
   if(el("message-bookmarks").open)el("message-bookmarks").close();
   el("bookmarks-list").replaceChildren();el("bookmarks-status").textContent="";el("bookmarks-query").value="";el("bookmarks-load-status").textContent="";paintBookmarkMore();
   if(restore&&peer)el("room-name").focus({preventScroll:true});
@@ -1812,10 +1813,11 @@ function paintBookmarks(){
   const filtered=loaded.filter(m=>!q||[m.text,m.media?.label,m.sender_name,m.out?"Вы":""].some(value=>typeof value==="string"&&normalizeChatSearch(value).includes(q)));
   const items=filtered.map(m=>{const date=m.at?new Date(m.at):null,chars=Array.from(m.text||m.media?.label||(m.media?.image_id?"Фото":"Вложение")),snippet=q?messageResultSnippet(m,q):{text:chars.slice(0,100).join("")+(chars.length>100?"…":""),hitStart:-1,hitEnd:-1};return {id:String(m.id),meta:[m.out?"Вы":m.sender_name||"",localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):""].filter(Boolean).join(" · "),...snippet};});
   const loadedIds=new Set(loaded.map(item=>String(item.id))),missing=q?[]:[...ids].filter(id=>!loadedIds.has(id));
-  const key=JSON.stringify([q,loaded.length,ids.size,items,missing]);if(key===bookmarkRenderKey)return;bookmarkRenderKey=key;
+  const undo=bookmarkClearUndo?.session===bookmarkSession&&!ids.size?bookmarkClearUndo:null;
+  const key=JSON.stringify([q,loaded.length,ids.size,items,missing,undo?.items.length||0]);if(key===bookmarkRenderKey)return;bookmarkRenderKey=key;
   const root=el("bookmarks-list"),focused=document.activeElement?.dataset?.bookmarkMessage,removeFocus=document.activeElement?.dataset?.removeBookmark;root.replaceChildren();
   el("bookmarks-status").textContent=(q?"Найдено "+items.length+" · ":"")+"Загружено "+loaded.length+" из "+ids.size+" закладок";
-  el("bookmarks-clear").disabled=!ids.size;
+  el("bookmarks-clear").disabled=!ids.size&&!undo;el("bookmarks-clear").textContent=undo?"Вернуть закладки ("+undo.items.length+")":"Очистить закладки этого чата";
   const appendRow=(id,main)=>{
     const li=node("li",undefined,"bookmark-row"),remove=node("button","×","quiet bookmark-remove");
     remove.type="button";remove.dataset.removeBookmark=id;remove.setAttribute("aria-label","Убрать локальную закладку · сообщение "+id);remove.title="Убрать локальную закладку";
@@ -1847,8 +1849,15 @@ function chooseBookmark(e){
   closeBookmarks(false);jumpToMediaMessage(id);messageEntry(id)?.querySelector("[data-message-menu]")?.focus({preventScroll:true});
 }
 function clearChatBookmarks(){
-  if(!bookmarkSession||bookmarkSession.peer!==peer||bookmarkSession.seq!==chatSeq||bookmarkSession.epoch!==sessionEpoch)return;
-  for(const x of chatBookmarks())messageBookmarks.delete(bookmarkKey(x.id));
+  if(!bookmarkSession||bookmarkSession.peer!==peer||bookmarkSession.seq!==chatSeq||bookmarkSession.epoch!==sessionEpoch||phase!=="linked"||!el("message-bookmarks").open||el("privacy-cover").open)return;
+  const items=chatBookmarks(),undo=bookmarkClearUndo;
+  if(undo?.session===bookmarkSession&&!items.length){
+    if(messageBookmarks.size+undo.items.length>64){notice("Не хватает места для восстановления закладок.");return;}
+    for(const x of undo.items)messageBookmarks.set(bookmarkKey(x.id),x);
+    bookmarkClearUndo=null;
+  }else if(items.length){
+    bookmarkClearUndo={session:bookmarkSession,items};for(const x of items)messageBookmarks.delete(bookmarkKey(x.id));
+  }else return;
   renderDialogs();renderMessages({anchor:true});paintBookmarks();
 }
 function mediaRecords(){
