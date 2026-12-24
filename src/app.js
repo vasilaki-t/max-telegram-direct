@@ -773,6 +773,20 @@ async function listDialogs(){
   if(peer){const current=dialogs.find(d=>d.id===peer);if(current)paintRoomIdentity(current);else paintChatInfo();}
 }
 function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
+function updateScrollDate(){
+  const rail=el("timeline"),b=el("scroll-date-button");
+  let key="",label="";
+  if(peer&&phase==="linked"&&rail.scrollTop>8&&rail.clientHeight>70){
+    const top=rail.getBoundingClientRect().top,items=el("messages").querySelectorAll("[data-message-id]");
+    let lo=0,hi=items.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(items[mid].getBoundingClientRect().bottom<=top+5)lo=mid+1;else hi=mid;}
+    const dateKey=items[lo]?.dataset.dateKey;
+    const original=dateKey&&dayButton(dateKey);
+    if(original&&original.getBoundingClientRect().bottom<=top+4){key=dateKey;label=original.textContent;}
+  }
+  if(b.dataset.dateKey!==key||b.textContent!==label){b.dataset.dateKey=key;b.textContent=label;b.setAttribute("aria-label",label?"Перейти к дате: "+label:"Перейти к дате");}
+  show("scroll-date",!!key);
+}
 function updateJump(){
   const b=el("jump-latest"),rail=el("timeline");
   const distance=rail.scrollHeight-rail.scrollTop-rail.clientHeight;
@@ -782,6 +796,7 @@ function updateJump(){
   const showLater=!!peer&&historyWindow&&historyForward.length>0;
   show("history-nav",showJump||showLater);show("history-later",showLater);show("jump-latest",showJump);
   el("history-later").disabled=loadingLater||returningLatest;
+  updateScrollDate();
   b.disabled=returningLatest||loadingLater;b.textContent=returningLatest?"Загружаем последние сообщения…":!historyWindow&&unreadWhileBrowsing?"↓ Новые сообщения: "+unreadWhileBrowsing:"↓ К последним сообщениям";
 }
 async function toLatest(){
@@ -932,7 +947,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
       root.append(node("li",label,"unread-divider"));
     }
     const entry=node("li",undefined,m.out?"mine":"");
-    entry.dataset.messageId=String(m.id);
+    entry.dataset.messageId=String(m.id);if(dateKey)entry.dataset.dateKey=dateKey;
     const grouped=sameMessageGroup(previousMessage,m,date,unread);
     if(grouped){entry.classList.add("group-next");previousEntry?.classList.add("group-before");}
     if(m.text&&!m.media&&!/[\r\n]/.test(m.text))entry.classList.add("inline-meta");
@@ -1145,7 +1160,7 @@ function dayButton(key){return [...el("messages").querySelectorAll("[data-day-ju
 function closeDayPicker(restore=true){
   const origin=dayPickerOrigin;dayPickerPeer="";dayPickerKey="";dayPickerOrigin="";
   const dialog=el("day-picker");if(dialog.open)dialog.close();el("day-picker-list").replaceChildren();
-  if(restore&&peer)(dayButton(origin)||el("room-name")).focus({preventScroll:true});
+  if(restore&&peer)(!el("scroll-date").hidden&&el("scroll-date-button").dataset.dateKey===origin?el("scroll-date-button"):dayButton(origin)||el("room-name")).focus({preventScroll:true});
 }
 function paintDayPicker(){
   if(!el("day-picker").open)return;
@@ -1693,6 +1708,7 @@ el("history-later").addEventListener("click",async()=>{
   finally{if(seq===chatSeq){loadingLater=false;updateJump();}}
 });
 el("jump-unread").addEventListener("click",jumpUnread);
+el("scroll-date-button").addEventListener("click",()=>{const key=el("scroll-date-button").dataset.dateKey;if(key)openDayPicker(key);});
 el("day-picker-close").addEventListener("click",()=>closeDayPicker());
 el("day-picker").addEventListener("cancel",e=>{e.preventDefault();closeDayPicker();});
 el("day-picker").addEventListener("click",e=>{if(e.target===el("day-picker"))closeDayPicker();});

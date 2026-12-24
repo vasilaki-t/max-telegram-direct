@@ -44,5 +44,20 @@ with sync_playwright() as p:
  pg.evaluate('()=>hideScreen()');assert pg.locator('#day-picker').is_hidden() and pg.locator('#day-picker-list').inner_text()==''
  pg.locator('#show-screen').click()
  pg.locator('[data-day-jump="2026-12-22"]').click();pg.evaluate('()=>back()');assert pg.locator('#day-picker').is_hidden()
+ # A long real rendered history displays the date of the first visible message.
+ pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="6"]').wait_for()
+ pg.evaluate('''()=>{rows=Array.from({length:90},(_,i)=>({id:i+1,text:"Длинное сообщение "+i+" lorem ipsum ".repeat(10),out:false,sender:"2",sender_name:"",at:"2026-12-"+(20+Math.floor(i/30))+"T10:00:00Z",media:null}));renderMessages({forceBottom:true});}''')
+ for mid,day in [(10,'2026-12-20'),(40,'2026-12-21'),(70,'2026-12-22')]:
+  pg.evaluate('(mid)=>{const rail=document.querySelector("#timeline"),n=document.querySelector("[data-message-id=\\""+mid+"\\"]");rail.scrollTop+=n.getBoundingClientRect().top-rail.getBoundingClientRect().top+10;}',mid)
+  pg.wait_for_function('(day)=>!document.querySelector("#scroll-date").hidden&&document.querySelector("#scroll-date-button").dataset.dateKey===day',arg=day)
+  assert pg.locator('#scroll-date-button').is_visible()
+  assert pg.locator('#scroll-date-button').bounding_box()['y']>=pg.locator('#timeline').bounding_box()['y']
+  assert pg.locator('#scroll-date-button').get_attribute('data-date-key')==day
+  before=pg.locator('#timeline').evaluate('(n)=>n.scrollHeight')
+  pg.locator('#scroll-date-button').click();assert pg.locator('#day-picker').is_visible()
+  assert pg.evaluate('()=>document.activeElement.dataset.pickDay')==day
+  pg.keyboard.press('Escape');assert pg.locator('#day-picker').is_hidden()
+  assert pg.locator('#timeline').evaluate('(n)=>n.scrollHeight')==before
+ pg.evaluate('()=>back()');assert pg.locator('#scroll-date').get_attribute('hidden') is not None
  assert not errors,errors
  print(w,'local date grouping, older pages, invalid date and midnight update pass');b.close()
