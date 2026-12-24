@@ -2007,11 +2007,21 @@ function paintSearchDates(){
   if(key!==dateOptionsKey){dateOptionsKey=key;f.replaceChildren();for(const [value,label] of entries){const o=node("option",label);o.value=value;f.append(o);}f.value=selected;}
   show("message-date",days.length>1||selected!=="all");
 }
+function resetMessageFilters(){
+  const button=el("message-filter-reset");
+  if(button.hidden||button.disabled||!peer||phase!=="linked"||el("privacy-cover").open||el("message-search").hidden)return;
+  searchScan=null;searchScanResult="";
+  for(const id of ["message-kind","message-author","message-date"])el(id).value="all";
+  // Keep the text and current result if it still matches the broader search.
+  updateMessageSearch(false);el("message-query").focus({preventScroll:true});
+}
 function updateMessageSearch(move=false){
   const q=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value;
   if(!el("message-search").hidden){paintSearchAuthors();paintSearchDates();}
   const author=el("message-author").value,day=el("message-date").value;
-  const active=!el("message-search").hidden&&(!!q||kind!=="all"||author!=="all"||day!=="all");
+  const filters=Number(kind!=="all")+Number(author!=="all")+Number(day!=="all"),active=!el("message-search").hidden&&(!!q||filters>0);
+  const reset=el("message-filter-reset");show("message-filter-reset",!el("message-search").hidden&&filters>0);
+  reset.disabled=!active||!filters;reset.textContent="Сбросить ("+filters+")";
   const allowed=active&&kind!=="all"?new Set(mediaRecords().filter(r=>r.categories.includes(kind)).map(r=>r.id)):null;
   messageMatches=active?rows.filter(m=>(day==="all"||localDay(m.at?new Date(m.at):null)===day)&&(author==="all"||authorKey(m)===author)&&(!allowed||allowed.has(String(m.id)))&&(!q||[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q)))).map(m=>String(m.id)):[];
   if(!messageMatches.includes(messageMatch))messageMatch=messageMatches.at(-1)??null;
@@ -2537,6 +2547,7 @@ el("chat-info-stats").addEventListener("click",e=>{
   if(!button||!el("chat-info").open||chatInfoPeer!==peer||phase!=="linked"||el("privacy-cover").open)return;
   const kind=button.dataset.chatMediaKind;closeChatInfo(false);openMediaBrowser(kind);
 });
+el("message-filter-reset").addEventListener("click",resetMessageFilters);
 el("message-results-open").addEventListener("click",openMessageResults);
 el("message-results-close").addEventListener("click",()=>closeMessageResults());
 el("message-results").addEventListener("cancel",e=>{e.preventDefault();closeMessageResults();});

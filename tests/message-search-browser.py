@@ -100,6 +100,11 @@ with sync_playwright() as p:
  day.select_option('2026-12-22');assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(n=>n.dataset.messageId)')==['3']
  pg.locator('#message-query').fill('ключевое');author.select_option('id:101');pg.locator('#message-kind').select_option('photo')
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
+ reset=pg.locator('#message-filter-reset');assert reset.is_visible() and reset.inner_text()=='Сбросить (3)'
+ reset.click();assert pg.locator('#message-query').input_value()=='ключевое' and author.input_value()=='all' and day.input_value()=='all' and pg.locator('#message-kind').input_value()=='all'
+ assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3' and pg.locator('.message-match').evaluate_all('(xs)=>xs.map(n=>n.dataset.messageId)')==['3','25','50']
+ assert reset.is_hidden() and pg.evaluate('()=>document.activeElement.id')=='message-query'
+ day.select_option('2026-12-22');author.select_option('id:101');pg.locator('#message-kind').select_option('photo')
  day.select_option('2026-12-23');assert pg.locator('.message-match').count()==0
  pg.locator('#message-kind').select_option('all');assert pg.locator('.message-match-current').get_attribute('data-message-id')=='50'
  day.select_option('2026-12-22');pg.evaluate('()=>{rows=rows.filter(m=>m.id!==3);renderMessages()}')
@@ -113,6 +118,6 @@ with sync_playwright() as p:
  if w<500:pg.locator('#back').click()
  pg.locator('[data-peer="2"]').click()
  pg.get_by_text('Second chat message').wait_for()
- assert pg.locator('#message-search').is_hidden() and pg.locator('#jump-return').is_hidden()
+ assert pg.locator('#message-search').is_hidden() and pg.locator('#jump-return').is_hidden() and reset.is_hidden()
  assert pg.locator('#message-query').input_value()=='' and pg.locator('#message-author').is_hidden() and pg.locator('#message-author option').count()==1 and pg.locator('#message-date').is_hidden() and pg.locator('#message-date option').count()==1
  assert not errs,errs;print(w,'local message search, match selection, new history and chat reset OK');b.close()
