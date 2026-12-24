@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.ce22b82e516cc51d.css"><script defer src="./assets/app.5c0cfa0ca54cd4cf.js"></script>
+<link rel="stylesheet" href="./assets/app.ae20de686fe940a5.css"><script defer src="./assets/app.8df273517ee14461.js"></script>
 </head>
 <body>
 <div id="app">
@@ -80,11 +80,16 @@
         <textarea id="write" rows="1" maxlength="4096" placeholder="Сообщение" aria-describedby="composer-count"></textarea>
         <button class="primary" id="send" type="submit" aria-label="Отправить сообщение" title="Отправить сообщение (Ctrl/⌘ + Enter)" disabled><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="23" height="23"><path fill="currentColor" d="M3 3.8 22 12 3 20.2 6.2 12 3 3.8Z"/><path d="M6.2 12h8.4" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/></svg></button>
         <div class="composer-meta"><small id="composer-shortcut">Ctrl/⌘ + Enter — отправить</small><button id="draft-undo-insert" class="quiet" type="button" aria-label="Отменить последнюю вставку эмодзи или цитаты" hidden>↶ Вставка</button><button id="draft-clear" type="button" class="quiet" hidden>Очистить</button><small id="composer-count">0 / 4096</small></div>
-        <small id="send-status" role="status" hidden></small><button id="retry-pending-send" type="button" class="quiet" hidden>Повторить прежнее сообщение</button>
+        <small id="send-status" role="status" hidden></small><button id="retry-pending-send" type="button" class="quiet" hidden>Повторить прежнее сообщение</button><button id="review-pending-send" type="button" class="quiet" aria-haspopup="dialog" hidden>Посмотреть прежний текст</button>
       </form>
     </article>
   </main>
 </div>
+<dialog id="pending-review" aria-labelledby="pending-review-title">
+  <div class="photo-viewer-bar"><strong id="pending-review-title">Неподтверждённое сообщение</strong><button id="pending-review-close" class="quiet" type="button" aria-label="Закрыть просмотр прежнего сообщения">×</button></div>
+  <p>Сервер мог уже принять сообщение. Повтор использует прежний запрос, ваш новый черновик останется без изменений.</p>
+  <pre id="pending-review-text" tabindex="0"></pre><button id="pending-review-retry" class="quiet" type="button">Повторить это сообщение</button>
+</dialog>
 <dialog id="message-bookmarks" aria-labelledby="message-bookmarks-title">
   <div class="photo-viewer-bar"><strong id="message-bookmarks-title">Локальные закладки</strong><button id="bookmarks-close" type="button" class="quiet" aria-label="Закрыть закладки">×</button></div>
   <small>Только до выхода. Не закрепляет сообщения в Telegram.</small><input id="bookmarks-query" type="search" placeholder="Найти в загруженных закладках" aria-label="Поиск загруженных закладок" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><p id="bookmarks-status" role="status"></p><ul id="bookmarks-list"></ul><button id="bookmarks-load-older" class="quiet" type="button" hidden>Загрузить более ранние закладки</button><p id="bookmarks-load-status" role="status"></p><button id="bookmarks-clear" class="quiet" type="button">Очистить закладки этого чата</button>

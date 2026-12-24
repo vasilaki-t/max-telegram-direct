@@ -350,10 +350,32 @@ function undoDraftInsertion(){
   if(!u||b.hidden||b.disabled||busy||u.peer!==peer||u.seq!==chatSeq||u.epoch!==sessionEpoch||u.after!==field.value||el("privacy-cover").open)return;
   draftInsertUndo=null;field.value=u.before;field.focus({preventScroll:true});field.setSelectionRange(u.start,u.end);composerState();
 }
+let pendingReview=null;
+function closePendingReview(restore=true){
+  pendingReview=null;const d=el("pending-review");if(d.open)d.close();
+  el("pending-review-text").textContent="";el("pending-review-retry").disabled=true;
+  if(restore&&peer&&!el("review-pending-send").hidden)el("review-pending-send").focus({preventScroll:true});
+}
+function validPendingReview(){
+  const r=pendingReview,p=peer?pending.get(peer):null;
+  return !!r&&r.id===peer&&r.seq===chatSeq&&r.epoch===sessionEpoch&&r.key===p?.key&&p.status==="failed"&&phase==="linked"&&!el("privacy-cover").open;
+}
+function openPendingReview(){
+  const p=peer?pending.get(peer):null;
+  if(el("review-pending-send").hidden||el("review-pending-send").disabled||!p||p.status!=="failed"||phase!=="linked"||el("privacy-cover").open)return;
+  pendingReview={id:peer,seq:chatSeq,epoch:sessionEpoch,key:p.key};
+  el("pending-review-text").textContent=p.text;el("pending-review").showModal();paintRetryPending();el("pending-review-close").focus();
+}
+function retryReviewedPending(){
+  if(!el("pending-review").open||!validPendingReview()||el("pending-review-retry").disabled)return;
+  closePendingReview(false);void sendComposerText(true);
+}
 function paintRetryPending(){
   const button=el("retry-pending-send"),p=peer?pending.get(peer):undefined,text=el("write").value;
   const visible=!!peer&&phase==="linked"&&p?.status==="failed"&&p.text!==text;
-  show("retry-pending-send",visible);
+  show("retry-pending-send",visible);show("review-pending-send",visible);
+  el("review-pending-send").disabled=!visible||busy||el("privacy-cover").open;
+  if(el("pending-review").open){if(!validPendingReview())closePendingReview(false);else el("pending-review-retry").disabled=busy||navigator.onLine===false||Date.now()<blockedUntil;}
   button.disabled=!visible||busy||navigator.onLine===false||Date.now()<blockedUntil||el("privacy-cover").open;
   const chars=Array.from((p?.text||"").trim().replace(/\s+/g," "));
   button.textContent=visible?"Повторить прежнее: «"+chars.slice(0,48).join("")+(chars.length>48?"…":"")+"»":"Повторить прежнее сообщение";
@@ -2035,7 +2057,7 @@ function insertEmoji(value){
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
   privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
-  draftClearUndo=null;draftInsertUndo=null;paintDraftClear();paintDraftInsertUndo();closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  draftClearUndo=null;draftInsertUndo=null;paintDraftClear();paintDraftInsertUndo();closePendingReview(false);closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");else if(downloadRetry){downloadRetry=null;downloadNotice("");}
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
@@ -2079,7 +2101,7 @@ async function select(id,keyboard=false){
   if(normalizeChatSearch(el("search").value))rememberRecentSearch(id);closeRecentSearches();
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
+  el("copy-status").textContent="";resetSelection();closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
   pushBrowserChatMarker();paintRoomIdentity(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();
   if(keyboard)el("room-name").focus({preventScroll:true});
@@ -2089,7 +2111,7 @@ function back(restoreFocus=false){
   browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
-  el("copy-status").textContent="";resetSelection();closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
+  el("copy-status").textContent="";resetSelection();closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();
   if(focusSearchOnBack){focusSearchOnBack=false;if(phase==="linked")el("search").focus({preventScroll:true});}
   else if(restoreFocus&&phase==="linked"){
@@ -2486,6 +2508,11 @@ async function sendComposerText(retry=false){
   }
 }
 el("composer").addEventListener("submit",e=>{e.preventDefault();void sendComposerText();});
+el("review-pending-send").addEventListener("click",openPendingReview);
+el("pending-review-close").addEventListener("click",()=>closePendingReview());
+el("pending-review-retry").addEventListener("click",retryReviewedPending);
+el("pending-review").addEventListener("cancel",e=>{e.preventDefault();closePendingReview();});
+el("pending-review").addEventListener("click",e=>{if(e.target===el("pending-review"))closePendingReview();});
 el("retry-pending-send").addEventListener("click",()=>{const b=el("retry-pending-send");if(!b.hidden&&!b.disabled)void sendComposerText(true);});
 el("chat-media").addEventListener("click",openMediaBrowser);
 el("media-browser-close").addEventListener("click",()=>closeMediaBrowser());

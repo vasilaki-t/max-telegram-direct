@@ -40,10 +40,16 @@ with sync_playwright() as p:
  assert pg.locator('#write').input_value()=='' and pg.locator('#send').is_disabled()
  assert len(sends)==2 and sends[0][1]['request_id']==sends[1][1]['request_id'],sends
  # Explicit retry of the old request works without replacing a newer draft.
- pg.locator('#write').fill('Old message');state['fail']=True;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
+ pg.locator('#write').fill('Old message <script>\n'+ 'long '*30);state['fail']=True;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
  old=sends[-1][1];pg.locator('#write').fill('Keep newer draft')
  retry=pg.locator('#retry-pending-send');assert retry.is_visible() and 'Old message' in retry.inner_text()
  assert len(sends)==3
+ review=pg.locator('#review-pending-send');review.click()
+ assert pg.locator('#pending-review').is_visible() and pg.locator('#pending-review-text').text_content()==old['text'] and pg.locator('#pending-review-text script').count()==0
+ assert len(sends)==3 and pg.locator('#write').input_value()=='Keep newer draft'
+ pg.keyboard.press('Escape');assert pg.locator('#pending-review').is_hidden() and pg.locator('#pending-review-text').text_content()==''
+ review.click();pg.evaluate('()=>hideScreen()');assert pg.locator('#pending-review').is_hidden() and pg.locator('#pending-review-text').text_content()=='' and len(sends)==3
+ pg.locator('#show-screen').click()
  # A failed request remains discoverable from the chat list, without exposing
  # its content as a preview or claiming the server definitely did not accept it.
  if w<500:pg.locator('#back').click()
@@ -57,7 +63,7 @@ with sync_playwright() as p:
  open_chat(pg,'1');assert retry.is_visible()
  retry.click();pg.wait_for_function('()=>!busy');assert pg.locator('#write').input_value()=='Keep newer draft'
  assert sends[-1][1]==old and len(sends)==4
- state['fail']=False;retry.click();pg.wait_for_function('()=>!busy')
+ state['fail']=False;review.click();pg.locator('#pending-review-retry').click();pg.wait_for_function('()=>!busy');assert pg.locator('#pending-review-text').text_content()==''
  assert sends[-1][1]==old and len(sends)==5 and retry.is_hidden()
  assert failed_filter.is_hidden() and pg.locator('[data-peer="1"] .pending-indicator').count()==0
  assert pg.locator('#write').input_value()=='Keep newer draft' and not pg.locator('#send').is_disabled()
