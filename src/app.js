@@ -7,7 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0;
+let loginStateRev=0,unreadLoad=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -940,7 +940,27 @@ function jumpUnread(){
   const target=el("messages").querySelector(".unread-divider");if(!target)return;
   const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;
 }
+function paintUnreadMore(){
+  const boundary=unreadBoundary(),button=el("unread-more"),loading=!!unreadLoad&&unreadLoad.seq===chatSeq;
+  // The gateway returns up to 40 messages per page; leave room in the
+  // 240-message latest window so its unread boundary stays meaningful.
+  const available=!!peer&&!!boundary?.partial&&older&&rows.length<=200;
+  show("unread-more",available);
+  button.textContent=loading?"Загрузка…":"Загрузить раньше";
+  button.disabled=!available||loading||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  button.setAttribute("aria-busy",String(loading));
+}
+async function loadUnreadEarlier(){
+  const button=el("unread-more");if(button.hidden||button.disabled||!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const task={peer,seq:chatSeq,epoch:sessionEpoch};unreadLoad=task;paintUnreadMore();
+  try{
+    await fetchHistory("older");
+    if(unreadLoad===task&&task.peer===peer&&task.seq===chatSeq&&task.epoch===sessionEpoch&&!el("privacy-cover").open)jumpUnread();
+  }catch(e){if(unreadLoad===task&&task.peer===peer&&task.seq===chatSeq&&task.epoch===sessionEpoch)handle(e);}
+  finally{if(unreadLoad===task){unreadLoad=null;paintUnreadMore();}}
+}
 function paintHistoryState(){
+  paintUnreadMore();
   const offline=navigator.onLine===false,waiting=Date.now()<blockedUntil;
   const label=!peer?"Откройте диалог, чтобы увидеть историю.":historyState==="loading"?"Загружаем историю…":historyState==="error"?(offline?"Нет сети. История не загружена.":waiting?"Сервер просит подождать.":"Не удалось загрузить историю."):"Нет сообщений";
   el("blank").textContent=label;show("blank",!rows.length);
@@ -1393,6 +1413,7 @@ function jumpToMatch(){
   rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;
 }
 function paintSearchScan(active){
+  paintUnreadMore();
   const button=el("search-older");show("search-older",active&&(older||!!searchScan));
   button.textContent=searchScan?"Остановить":"Искать раньше";
   button.disabled=!searchScan&&(!older||navigator.onLine===false||Date.now()<blockedUntil);
@@ -1404,7 +1425,7 @@ function stopSearchScan(){
 async function searchEarlier(){
   if(searchScan){stopSearchScan();return;}
   const term=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value,author=el("message-author").value,day=el("message-date").value;
-  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||navigator.onLine===false||Date.now()<blockedUntil)return;
+  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||unreadLoad?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil)return;
   const scan={seq:chatSeq,term,kind,author,day,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
   try{
     for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
@@ -1953,6 +1974,7 @@ el("history-later").addEventListener("click",async()=>{
   finally{if(seq===chatSeq){loadingLater=false;updateJump();}}
 });
 el("jump-unread").addEventListener("click",jumpUnread);
+el("unread-more").addEventListener("click",()=>void loadUnreadEarlier());
 el("scroll-date-button").addEventListener("click",()=>{const key=el("scroll-date-button").dataset.dateKey;if(key)openDayPicker(key);});
 el("day-picker-close").addEventListener("click",()=>closeDayPicker());
 el("day-picker").addEventListener("cancel",e=>{e.preventDefault();closeDayPicker();});
@@ -1999,8 +2021,8 @@ el("retry-history").addEventListener("click",async()=>{
   try{await fetchHistory("open");}catch(e){handle(e);}
 });
 el("older").addEventListener("click",async()=>{
-  const b=el("older");if(b.disabled||searchScan)return;b.disabled=true;
-  try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;}
+  const b=el("older");if(b.disabled||searchScan||unreadLoad?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
+  try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;paintUnreadMore();}
 });
 for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.setAttribute("aria-label",label);b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}
 el("emoji-open").addEventListener("click",openEmojiPicker);
