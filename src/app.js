@@ -1709,15 +1709,36 @@ function highlightCurrentMessage(query){
   for(const mark of root.querySelectorAll("mark.message-search-hit")){const parent=mark.parentNode;mark.replaceWith(document.createTextNode(mark.textContent));parent?.normalize();}
   if(!query||!messageMatch)return;
   const current=[...root.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===messageMatch),body=current?.querySelector(".message-text");if(!body)return;
-  // Wrap plain text nodes only; never rebuild markup or replace links.
-  const parts=[];const walker=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);while(walker.nextNode())parts.push(walker.currentNode);
-  const escaped=Array.from(query,ch=>ch==="е"?"[её]":".*+?^$" .includes(ch)||"{}()|[]\\".includes(ch)?"\\"+ch:ch).join("");
+  // Match the same NFC/case/ё folding as the search list, including a
+  // decomposed accent or a phrase spanning an existing literal URL.
+  const parts=[],walker=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode())parts.push(walker.currentNode);
+  const text=body.textContent,folded=text.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е");
+  if(!folded.includes(query))return;
+  let offsets=null;
+  if(folded.length!==text.length||/[\uD800-\uDFFF]|\p{M}/u.test(text)){
+    const chars=resultSegmenter?Array.from(resultSegmenter.segment(text),x=>x.segment):Array.from(text.matchAll(/\P{M}\p{M}*|\p{M}+/gu),x=>x[0]);
+    offsets=[{fold:0,raw:0}];
+    for(const ch of chars){const prev=offsets.at(-1);offsets.push({fold:prev.fold+ch.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е").length,raw:prev.raw+ch.length});}
+    if(offsets.at(-1).fold!==folded.length)return;
+  }
+  const ranges=[];let cursor=0,g=0;
+  while(cursor<folded.length){
+    const i=folded.indexOf(query,cursor);if(i<0)break;cursor=i+query.length;
+    let start=i,end=cursor;
+    if(offsets){while(g+1<offsets.length&&offsets[g+1].fold<=i)g++;start=offsets[g].raw;let j=g+1;while(j<offsets.length&&offsets[j].fold<cursor)j++;end=offsets[Math.min(j,offsets.length-1)].raw;}
+    const last=ranges.at(-1);if(last&&start<last[1])last[1]=Math.max(last[1],end);else ranges.push([start,end]);
+  }
+  // Split only text nodes; keep original anchors, URLs, attributes and text.
+  let offset=0;
   for(const part of parts){
-    const text=part.nodeValue;if(!text)continue;
-    const matches=[...text.matchAll(new RegExp(escaped,"giu"))];if(!matches.length)continue;
-    const fragment=document.createDocumentFragment();let start=0;
-    for(const m of matches){fragment.append(document.createTextNode(text.slice(start,m.index)),node("mark",m[0],"message-search-hit"));start=m.index+m[0].length;}
-    fragment.append(document.createTextNode(text.slice(start)));part.replaceWith(fragment);
+    const value=part.nodeValue,endOffset=offset+value.length;
+    const matches=ranges.filter(([a,b])=>a<endOffset&&b>offset);
+    if(matches.length){const fragment=document.createDocumentFragment();let start=0;
+      for(const [a,b] of matches){const x=Math.max(0,a-offset),y=Math.min(value.length,b-offset);fragment.append(document.createTextNode(value.slice(start,x)),node("mark",value.slice(x,y),"message-search-hit"));start=y;}
+      fragment.append(document.createTextNode(value.slice(start)));part.replaceWith(fragment);
+    }
+    offset=endOffset;
   }
 }
 function closeMessageResults(restore=true){
