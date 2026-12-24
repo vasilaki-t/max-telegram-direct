@@ -1014,12 +1014,24 @@ function closeMessageMenu(restore=true){
   const dialog=el("message-actions");if(dialog.open)dialog.close();el("message-actions-list").replaceChildren();
   if(restore&&id)messageEntry(id)?.querySelector("[data-message-menu]")?.focus({preventScroll:true});
 }
+function canShareMessage(text){
+  if(!text||typeof navigator.share!=="function")return false;
+  try{return typeof navigator.canShare!=="function"||navigator.canShare({text});}catch{return false;}
+}
+function shareMessageText(text){
+  if(!canShareMessage(text))return;
+  const epoch=sessionEpoch,seq=chatSeq;
+  try{
+    const task=navigator.share({text});
+    Promise.resolve(task).catch(e=>{if(epoch===sessionEpoch&&seq===chatSeq&&e?.name!=="AbortError")notice("Не удалось открыть системное меню. Можно скопировать текст.");});
+  }catch(e){if(epoch===sessionEpoch&&seq===chatSeq&&e?.name!=="AbortError")notice("Не удалось открыть системное меню. Можно скопировать текст.");}
+}
 function openMessageMenu(id){
   if(!peer||phase!=="linked"||el("privacy-cover").open)return;
   const m=rows.find(row=>String(row.id)===id),entry=messageEntry(id);if(!m||!entry)return;
   closeMessageMenu(false);const root=el("message-actions-list");
   const action=(kind,label)=>{const b=node("button",label,"quiet");b.type="button";b.dataset.messageAction=kind;root.append(b);return b;};
-  if(m.text){action("copy","⧉ Копировать текст");action("select","☐ Выбрать сообщение");}
+  if(m.text){action("copy","⧉ Копировать текст");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
   for(const [selector,label] of messageMenuMedia){const b=entry.querySelector(selector);if(b&&!b.disabled)action(selector,label);}
   if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
   messageMenu={id,epoch:sessionEpoch,seq:chatSeq};el("message-actions").showModal();root.firstElementChild.focus();
@@ -1031,6 +1043,7 @@ function messageMenuAction(e){
   const m=rows.find(row=>String(row.id)===id);
   if(!m){closeMessageMenu(false);return;}
   if(kind==="copy"&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b);return;}
+  if(kind==="share"&&m.text){closeMessageMenu();shareMessageText(m.text);return;}
   if(kind==="select"&&m.text){closeMessageMenu();if(!selectionMode)setSelection(true);selectedMessages.add(id);paintSelection();messageEntry(id)?.querySelector("[data-select-message]")?.focus({preventScroll:true});return;}
   const valid=messageMenuMedia.some(([selector])=>selector===kind),target=valid&&messageEntry(id)?.querySelector(kind);
   closeMessageMenu();if(target&&!target.disabled)target.click();

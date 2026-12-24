@@ -26,6 +26,14 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>copied')==['Текст <script>\nsynthetic line']
  assert pg.locator('#message-actions').is_hidden()
  assert pg.locator('#copy-status').inner_text()=='Текст скопирован.'
+ pg.evaluate('()=>{window.localShares=[];Object.defineProperty(navigator,"share",{configurable:true,value:async d=>localShares.push(d)});Object.defineProperty(navigator,"canShare",{configurable:true,value:d=>typeof d.text==="string"})}')
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="share"]').click()
+ assert pg.evaluate('()=>localShares')==[{'text':'Текст <script>\nsynthetic line'}] and pg.locator('#message-actions').is_hidden()
+ pg.evaluate('()=>Object.defineProperty(navigator,"share",{configurable:true,value:async()=>{throw new DOMException("cancel","AbortError")}})')
+ pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="share"]').click()
+ assert pg.locator('#message-actions').is_hidden()
+ pg.evaluate('()=>Object.defineProperty(navigator,"canShare",{configurable:true,value:()=>false})')
+ pg.locator('[data-message-menu="1"]').click();assert pg.locator('[data-message-action="share"]').count()==0;pg.keyboard.press('Escape')
  pg.evaluate('''()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("denied")}}});document.execCommand=(name)=>{if(name!=="copy")throw Error("unexpected");copied.push(document.activeElement.value);return true;};}''')
  pg.locator('[data-message-menu="2"]').focus();pg.keyboard.press('Shift+F10');assert pg.locator('#message-actions').is_visible();pg.locator('[data-message-action="copy"]').click()
  assert pg.evaluate('()=>copied.at(-1)')=='Second text' and pg.locator('.clipboard-helper').count()==0
