@@ -1345,24 +1345,27 @@ function unreadBoundary(){
 }
 function jumpUnread(){
   const target=el("messages").querySelector(".unread-divider");if(!target)return;
-  rememberJumpOrigin();const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;updateJump();
+  rememberJumpOrigin();const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;if(!document.activeElement?.closest("input,textarea,select,[contenteditable]"))rail.focus({preventScroll:true});updateJump();
 }
 function paintUnreadMore(){
   const boundary=unreadBoundary(),button=el("unread-more"),loading=!!unreadLoad&&unreadLoad.seq===chatSeq;
   // The gateway returns up to 40 messages per page; leave room in the
   // 240-message latest window so its unread boundary stays meaningful.
-  const available=!!peer&&!!boundary?.partial&&older&&rows.length<=200;
+  // The newest page can consist entirely of outgoing messages while the
+  // server reports unread incoming messages on an earlier page.
+  const missingIncoming=!boundary&&!historyWindow&&selectedUnreadCount()>0&&rows.length>0;
+  const available=!!peer&&(!!boundary?.partial||missingIncoming)&&older&&rows.length<=200;
   show("unread-more",available);
-  button.textContent=loading?"Загрузка…":"Загрузить раньше";
+  button.textContent=loading?"Загрузка…":missingIncoming?"К непрочитанным: загрузить раньше":"Загрузить раньше";
   button.disabled=!available||loading||bookmarkPage?.session.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
   button.setAttribute("aria-busy",String(loading));
 }
 async function loadUnreadEarlier(){
   const button=el("unread-more");if(button.hidden||button.disabled||!peer||phase!=="linked"||el("privacy-cover").open)return;
-  const task={peer,seq:chatSeq,epoch:sessionEpoch};unreadLoad=task;paintUnreadMore();
+  const task={peer,seq:chatSeq,epoch:sessionEpoch,cover:privacyEpoch};unreadLoad=task;paintUnreadMore();
   try{
     await fetchHistory("older");
-    if(unreadLoad===task&&task.peer===peer&&task.seq===chatSeq&&task.epoch===sessionEpoch&&!el("privacy-cover").open)jumpUnread();
+    if(unreadLoad===task&&task.peer===peer&&task.seq===chatSeq&&task.epoch===sessionEpoch&&task.cover===privacyEpoch&&!el("privacy-cover").open)jumpUnread();
   }catch(e){if(unreadLoad===task&&task.peer===peer&&task.seq===chatSeq&&task.epoch===sessionEpoch)handle(e);}
   finally{if(unreadLoad===task){unreadLoad=null;paintUnreadMore();}}
 }
