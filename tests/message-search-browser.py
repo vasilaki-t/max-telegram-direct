@@ -22,10 +22,19 @@ with sync_playwright() as p:
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,timezone_id="Asia/Yekaterinburg").new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('#messages [data-message-id]').last.wait_for()
  pg.locator('#find-message').click()
+ pg.evaluate('()=>{const rail=el("timeline"),n=messageEntry("15");rail.scrollTop+=n.getBoundingClientRect().top-rail.getBoundingClientRect().top-9;}')
+
  pg.locator('#message-query').fill('КЛЮЧЕВОЕ слово')
  assert pg.locator('#message-search-count').inner_text().startswith('3 из 3')
  assert pg.locator('.message-match').count()==3
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='50'
+ assert pg.locator('#jump-return').is_visible()
+ origin=pg.evaluate('()=>({...returnJump})')
+ assert origin['id'] not in ['3','25','50']
+ pg.locator('#jump-return').click()
+ assert pg.evaluate('(o)=>Math.abs(messageEntry(o.id).getBoundingClientRect().top-el("timeline").getBoundingClientRect().top-o.offset)<2',origin)
+ assert pg.locator('#jump-return').is_hidden() and pg.evaluate('()=>returnJump===null')
+
  assert pg.locator('.message-search-hit').count()==1 and pg.locator('.message-search-hit').inner_text().lower()=='ключевое слово'
  pg.locator('#message-query').dispatch_event('keydown',{'key':'Enter','isComposing':True});assert pg.locator('.message-match-current').get_attribute('data-message-id')=='50'
  pg.locator('#message-prev').click()
@@ -62,7 +71,7 @@ with sync_playwright() as p:
  assert result.locator('mark').inner_text()=='Cafe\u0301 ёЛка'
  assert result.inner_text().find('…')>=0 and '<script>' in result.inner_text() and result.locator('script').count()==0
  pg.locator('#message-results-close').click();pg.locator('#message-query').fill('КЛЮЧЕВОЕ слово')
- pg.locator('#message-results-open').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-results').is_hidden() and pg.locator('#message-results-list li').count()==0
+ pg.locator('#message-results-open').click();pg.evaluate('()=>hideScreen()');assert pg.evaluate('()=>returnJump===null');assert pg.locator('#message-results').is_hidden() and pg.locator('#message-results-list li').count()==0
  pg.locator('#show-screen').click()
  author=pg.locator('#message-author');assert author.is_visible()
  assert author.locator('option[value="id:101"]').inner_text()=='Same name · ID 101'
@@ -93,6 +102,6 @@ with sync_playwright() as p:
  if w<500:pg.locator('#back').click()
  pg.locator('[data-peer="2"]').click()
  pg.get_by_text('Second chat message').wait_for()
- assert pg.locator('#message-search').is_hidden()
+ assert pg.locator('#message-search').is_hidden() and pg.locator('#jump-return').is_hidden()
  assert pg.locator('#message-query').input_value()=='' and pg.locator('#message-author').is_hidden() and pg.locator('#message-author option').count()==1 and pg.locator('#message-date').is_hidden() and pg.locator('#message-date option').count()==1
  assert not errs,errs;print(w,'local message search, match selection, new history and chat reset OK');b.close()

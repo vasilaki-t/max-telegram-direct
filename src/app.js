@@ -7,7 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0;
+let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -919,6 +919,23 @@ function updateScrollDate(){
   if(b.dataset.dateKey!==key||b.textContent!==label){b.dataset.dateKey=key;b.textContent=label;b.setAttribute("aria-label",label?"Перейти к дате: "+label:"Перейти к дате");}
   show("scroll-date",!!key);
 }
+function returnJumpTarget(){
+  if(!returnJump||returnJump.peer!==peer||returnJump.seq!==chatSeq||returnJump.epoch!==sessionEpoch||phase!=="linked"){returnJump=null;return null;}
+  const target=messageEntry(returnJump.id);if(!target)returnJump=null;return target||null;
+}
+function rememberJumpOrigin(){
+  if(!peer||phase!=="linked"||el("privacy-cover").open||returnJumpTarget())return;
+  const rail=el("timeline"),top=rail.getBoundingClientRect().top;
+  const first=[...el("messages").querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>top+2);
+  if(first)returnJump={peer,seq:chatSeq,epoch:sessionEpoch,id:first.dataset.messageId,offset:first.getBoundingClientRect().top-top};
+}
+function returnToJumpOrigin(){
+  if(el("privacy-cover").open)return;
+  const target=returnJumpTarget();if(!target)return;
+  const offset=returnJump.offset;returnJump=null;updateJump();
+  const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-offset;
+  rail.focus({preventScroll:true});updateJump();
+}
 function updateJump(){
   const b=el("jump-latest"),rail=el("timeline");
   const distance=rail.scrollHeight-rail.scrollTop-rail.clientHeight;
@@ -926,7 +943,9 @@ function updateJump(){
   // arrived. Hysteresis prevents layout changes from toggling it repeatedly.
   const showJump=!!peer&&rows.length>0&&(historyWindow||unreadWhileBrowsing>0||distance>(b.hidden?160:65));
   const showLater=!!peer&&historyWindow&&historyForward.length>0;
-  show("history-nav",showJump||showLater);show("history-later",showLater);show("jump-latest",showJump);
+  const previous=returnJumpTarget(),showReturn=!!previous&&Math.abs(previous.getBoundingClientRect().top-rail.getBoundingClientRect().top-returnJump.offset)>22;
+  if(previous&&!showReturn)returnJump=null;
+  show("jump-return",showReturn);show("history-nav",showJump||showLater||showReturn);show("history-later",showLater);show("jump-latest",showJump);
   el("history-later").disabled=loadingLater||returningLatest;
   updateScrollDate();
   b.disabled=returningLatest||loadingLater;b.textContent=returningLatest?"Загружаем последние сообщения…":!historyWindow&&unreadWhileBrowsing?"↓ Новые сообщения: "+unreadWhileBrowsing:"↓ К последним сообщениям";
@@ -997,7 +1016,7 @@ function unreadBoundary(){
 }
 function jumpUnread(){
   const target=el("messages").querySelector(".unread-divider");if(!target)return;
-  const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;
+  rememberJumpOrigin();const rail=el("timeline");rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-12;updateJump();
 }
 function paintUnreadMore(){
   const boundary=unreadBoundary(),button=el("unread-more"),loading=!!unreadLoad&&unreadLoad.seq===chatSeq;
@@ -1498,7 +1517,7 @@ function openDayPicker(origin=""){
 function jumpToDay(key){
   if(dayPickerPeer!==peer||!peer||phase!=="linked"){closeDayPicker(false);return;}
   const target=dayButton(key);closeDayPicker(false);if(!target)return;
-  const rail=el("timeline");target.focus({preventScroll:true});rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-8;updateJump();
+  rememberJumpOrigin();const rail=el("timeline");target.focus({preventScroll:true});rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-8;updateJump();
 }
 let chatInfoPeer="",chatInfoStatsKey="";
 function paintChatInfo(){
@@ -1561,16 +1580,16 @@ function jumpToMediaMessage(id){
   closeMediaBrowser();
   const rail=el("timeline"),target=Array.from(el("messages").querySelectorAll("[data-message-id]")).find(n=>n.dataset.messageId===id);
   if(!target)return;
-  const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
-  rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;
+  rememberJumpOrigin();const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
+  rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;updateJump();
   target.classList.add("media-jump");setTimeout(()=>target.classList.remove("media-jump"),1800);return target;
 }
 function jumpToMatch(){
   if(messageMatch===null)return;
   const rail=el("timeline"),target=Array.from(el("messages").children).find(n=>n.dataset.messageId===messageMatch);
   if(!target)return;
-  const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
-  rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;
+  rememberJumpOrigin();const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
+  rail.scrollTop+=t.top-r.top-(rail.clientHeight-t.height)/2;updateJump();
 }
 function paintSearchScan(active){
   paintUnreadMore();
@@ -1842,7 +1861,7 @@ function insertEmoji(value){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  privacyEpoch++;selectionEpoch++;selectionBusy=false;paintSelection();
+  privacyEpoch++;selectionEpoch++;selectionBusy=false;returnJump=null;updateJump();paintSelection();
   draftClearUndo=null;paintDraftClear();closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
@@ -2173,6 +2192,7 @@ el("back").addEventListener("click",navigateBack);
 el("chat-tools").addEventListener("click",()=>setChatTools(!el("app").classList.contains("tools-open")));
 el("banner-close").addEventListener("click",()=>notice());
 el("jump-latest").addEventListener("click",toLatest);
+el("jump-return").addEventListener("click",returnToJumpOrigin);
 el("history-later").addEventListener("click",async()=>{
   if(!historyWindow||!historyForward.length||loadingLater||returningLatest)return;
   stopSearchScan();const seq=chatSeq;loadingLater=true;updateJump();notice();
