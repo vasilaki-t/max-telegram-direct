@@ -87,6 +87,19 @@ with sync_playwright() as p:
   tap();pg.wait_for_timeout(70);tap();pg.wait_for_function('()=>el("photo-zoom").getAttribute("aria-pressed")==="true"')
   pg.wait_for_timeout(550);tap();pg.wait_for_timeout(70);tap()
   pg.wait_for_function('()=>el("photo-zoom").getAttribute("aria-pressed")==="false"')
+  # Native two-finger pinch only affects the preview and cannot swipe to
+  # another photo or zoom the page.
+  def pinch(start,end):
+   cx=box['x']+box['width']/2;cy=box['y']+box['height']/2
+   def points(gap):return [{'x':cx-gap/2,'y':cy,'id':1},{'x':cx+gap/2,'y':cy,'id':2}]
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':points(start)})
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':points((start+end)/2)})
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':points(end)})
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+  page_scale=pg.evaluate('()=>visualViewport.scale')
+  pinch(40,120);pg.wait_for_function('()=>el("photo-zoom").getAttribute("aria-pressed")==="true"')
+  pinch(120,40);pg.wait_for_function('()=>el("photo-zoom").getAttribute("aria-pressed")==="false"')
+  assert pg.evaluate('()=>visualViewport.scale')==page_scale and pg.evaluate('()=>photoPinch===null')
  else:
   stage.dblclick(position={'x':int(box['width']*.7),'y':int(box['height']*.45)})
   assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='true'

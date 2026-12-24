@@ -21,7 +21,7 @@ let lastSync=0,syncProblem=false,syncManual=false;
 const playbackPositions=new Map(),mediaRateChoices=["0.5","0.75","1","1.25","1.5","1.75","2","2.5"];let playbackResume=null,mediaRates={audio:1,video:1};
 let textBlob=null,textFilename="";
 let mediaOriginal=null,mediaFilename="";
-let photoSwipe=null,photoPan=null,photoTap=null,photoTouchZoomAt=0,photoRotation=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0,photoCatalogReturn=null,audioCatalogReturn=null,textCatalogReturn=null;
+let photoPinch=null,photoSwipe=null,photoPan=null,photoTap=null,photoTouchZoomAt=0,photoRotation=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0,photoCatalogReturn=null,audioCatalogReturn=null,textCatalogReturn=null;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), draftPositions=new Map(), pending=new Map(), pendingOlder=new Map(), favorites=new Set(), readingPositions=new Map();
 const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
@@ -960,7 +960,7 @@ async function boundedFile(response,task){
   finally{reader.releaseLock();}
 }
 function closePhotoViewer(restoreFocus=true){
-  const key=viewerKey;viewerKey=null;photoSwipe=null;photoCatalogReturn=null;show("photo-back-catalog",false);
+  const key=viewerKey;viewerKey=null;photoSwipe=null;photoPinch=null;photoCatalogReturn=null;show("photo-back-catalog",false);
   const dialog=el("photo-viewer");if(dialog.open)dialog.close();
   el("photo-viewer-image").removeAttribute("src");setPhotoZoom(false);setPhotoRotation(0);paintPhotoFile();
   if(restoreFocus&&key)Array.from(el("messages").querySelectorAll(".photo-preview")).find(b=>b.dataset.pictureKey===key)?.focus({preventScroll:true});
@@ -2978,7 +2978,31 @@ function zoomPhotoAt(x,y){
   const stage=el("photo-stage"),rect=stage.getBoundingClientRect();
   setPhotoZoom(!stage.classList.contains("zoomed"),{x:Math.max(0,Math.min(rect.width,x-rect.left)),y:Math.max(0,Math.min(rect.height,y-rect.top))});
 }
-el("photo-stage").addEventListener("pointerdown",e=>{
+// The two-finger gesture changes only the local preview's 1×/2× mode.
+ // Preserve one-finger scroll/pan and all page zoom outside the viewer.
+ function photoTouchDistance(a,b){return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
+ el("photo-stage").addEventListener("touchstart",e=>{
+   if(!viewerKey||!el("photo-viewer").open||el("privacy-cover").open||e.touches.length!==2)return;
+   const a=e.touches[0],b=e.touches[1],gap=photoTouchDistance(a,b);
+   if(gap<12)return;
+   photoSwipe=null;photoTap=null;photoPinch={key:viewerKey,gap,zoomed:el("photo-stage").classList.contains("zoomed"),done:false};
+   if(e.cancelable)e.preventDefault();
+ },{passive:false});
+ el("photo-stage").addEventListener("touchmove",e=>{
+   const p=photoPinch;
+   if(!p||p.key!==viewerKey||e.touches.length!==2||!el("photo-viewer").open||el("privacy-cover").open)return;
+   if(e.cancelable)e.preventDefault();
+   if(p.done)return;
+   const a=e.touches[0],b=e.touches[1],ratio=photoTouchDistance(a,b)/p.gap;
+   if((!p.zoomed&&ratio>=1.25)||(p.zoomed&&ratio<=.8)){
+     p.done=true;photoTouchZoomAt=Date.now();zoomPhotoAt((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2);
+   }
+ },{passive:false});
+ for(const event of ["touchend","touchcancel"])el("photo-stage").addEventListener(event,e=>{
+   if(photoPinch&&(event==="touchcancel"||!e.touches.length)){photoPinch=null;photoSwipe=null;photoTap=null;}
+ },{passive:true});
+ el("photo-stage").addEventListener("pointerdown",e=>{
+  if(photoPinch){photoSwipe=null;photoTap=null;return;}
   if(startPhotoPan(e))return;
   if(!el("photo-viewer").open||e.pointerType!=="touch"||!e.isPrimary){photoSwipe=null;photoTap=null;return;}
   photoSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,key:viewerKey,at:Date.now(),moved:false,zoomed:el("photo-stage").classList.contains("zoomed")};
