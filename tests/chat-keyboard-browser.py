@@ -12,7 +12,7 @@ def mock(route):
  if u.hostname!='first.trycloudflare.com':return route.abort()
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':t,'preview':'Test','unread':0} for i,t in enumerate(['Alpha','Beta','Gamma','Delta'],1)]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':t,'preview':'Test','unread':2 if i in (1,3) else 0} for i,t in enumerate(['Alpha','Beta','Gamma','Delta'],1)]},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -63,6 +63,17 @@ with sync_playwright() as p:
  # Adjacent-chat controls follow the actual visible list order without wrapping.
  pg.locator('[data-peer="2"]').click();pg.wait_for_function('()=>peer==="2"')
  pg.locator('#write').fill('Beta draft');pg.locator('#room-name').focus()
+ pg.keyboard.press('Alt+Shift+ArrowDown');pg.wait_for_function('()=>peer==="3"')
+ pg.locator('#room-name').click();assert pg.locator('#chat-info-unread-next').is_disabled()
+ pg.keyboard.press('Escape');pg.evaluate('()=>select("2",true)');pg.wait_for_function('()=>peer==="2"')
+ assert pg.locator('#write').input_value()=='Beta draft'
+ pg.locator('#room-name').click();assert not pg.locator('#chat-info-unread-next').is_disabled()
+ pg.locator('#chat-info-unread-next').click();pg.wait_for_function('()=>peer==="3"')
+ assert pg.evaluate('()=>dialogs.find(d=>d.id==="3").unread===2')
+ pg.evaluate('()=>select("2",true)');pg.wait_for_function('()=>peer==="2"')
+ pg.locator('#write').focus();pg.keyboard.press('Alt+Shift+ArrowDown');assert pg.evaluate('()=>peer==="2"')
+ pg.locator('#room-name').focus()
+
  pg.keyboard.press('Alt+ArrowDown');pg.wait_for_function('()=>peer==="3"')
  pg.keyboard.press('Alt+ArrowUp');pg.wait_for_function('()=>peer==="2"')
  assert pg.locator('#write').input_value()=='Beta draft'
@@ -76,7 +87,7 @@ with sync_playwright() as p:
  assert pg.locator('#write').input_value()=='Beta draft'
  pg.evaluate('()=>{document.querySelector("#search").value="Beta";renderDialogs()}')
  pg.locator('#room-name').focus();pg.keyboard.press('Alt+ArrowDown');assert pg.evaluate('()=>peer==="2"')
- pg.locator('#room-name').click();assert pg.locator('#chat-info-prev').is_disabled() and pg.locator('#chat-info-next').is_disabled()
+ pg.locator('#room-name').click();assert pg.locator('#chat-info-prev').is_disabled() and pg.locator('#chat-info-next').is_disabled() and pg.locator('#chat-info-unread-next').is_disabled()
  pg.keyboard.press('Escape');pg.evaluate('()=>{document.querySelector("#search").value="";renderDialogs()}')
  pg.evaluate('()=>select("4",true)');pg.wait_for_function('()=>peer==="4"')
  pg.keyboard.press('Alt+ArrowDown');assert pg.evaluate('()=>peer==="4"')
