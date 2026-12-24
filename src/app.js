@@ -2765,6 +2765,7 @@ el("unlink").addEventListener("click",async()=>{
   catch(e){handle(e);}finally{busy=false;}
 });
 function dialogButtons(){return Array.from(el("dialogs").querySelectorAll("[data-peer]"));}
+function visibleRecentButtons(){return el("recent-search-panel").hidden?[]:[...el("recent-search-list").querySelectorAll("[data-recent-peer]")];}
 function adjacentChatId(step){
   if(!peer||phase!=="linked"||browserBackPending)return null;
   const ids=dialogButtons().map(b=>b.dataset.peer),i=ids.indexOf(peer);
@@ -2841,7 +2842,7 @@ el("dialogs").addEventListener("keydown",e=>{
   const b=e.target.closest("[data-peer]");if(!b)return;
   const list=dialogButtons(),i=list.indexOf(b);
   if(e.key==="ArrowDown"){e.preventDefault();focusDialog(list[Math.min(i+1,list.length-1)]);}
-  else if(e.key==="ArrowUp"){e.preventDefault();if(i===0)el("search").focus();else focusDialog(list[i-1]);}
+  else if(e.key==="ArrowUp"){e.preventDefault();if(i===0){const recent=visibleRecentButtons().at(-1);if(recent)focusDialog(recent);else el("search").focus();}else focusDialog(list[i-1]);}
   else if(e.key==="Home"){e.preventDefault();focusDialog(list[0]);}
   else if(e.key==="End"){e.preventDefault();focusDialog(list.at(-1));}
   else if(e.key==="Escape"){e.preventDefault();el("search").focus();}
@@ -2864,15 +2865,21 @@ el("search").addEventListener("focus",()=>{recentSearchOpen=true;paintRecentSear
 el("recent-search-close").addEventListener("click",()=>{closeRecentSearches();el("search").focus({preventScroll:true});recentSearchOpen=false;paintRecentSearches();});
 el("recent-search-clear").addEventListener("click",()=>{recentSearchIds.length=0;closeRecentSearches();el("search").focus({preventScroll:true});});
 el("recent-search-list").addEventListener("click",e=>{const b=e.target.closest("[data-recent-peer]");if(!b||!dialogs.some(d=>d.id===b.dataset.recentPeer))return;rememberRecentSearch(b.dataset.recentPeer);void select(b.dataset.recentPeer,e.detail===0);});
+el("recent-search-list").addEventListener("keydown",e=>{
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||el("privacy-cover").open)return;
+  const list=visibleRecentButtons(),current=e.target.closest("[data-recent-peer]");
+  if(e.key==="ArrowDown"&&current&&current===list.at(-1)&&dialogButtons().length){e.preventDefault();focusDialog(dialogButtons()[0]);return;}
+  resultListKeys(e,el("recent-search-list"),"[data-recent-peer]","search");
+});
 el("recent-search-panel").addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.isComposing){e.preventDefault();closeRecentSearches();el("search").focus({preventScroll:true});recentSearchOpen=false;paintRecentSearches();}});
 el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("dialog-kind").addEventListener("change",()=>{closeRecentSearches();renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);el("unread-first").addEventListener("change",renderDialogs);el("enter-send").addEventListener("change",()=>{paintSendShortcut();renderDialogs();});el("draft-preview").addEventListener("change",renderDialogs);
 el("search").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
-  const list=dialogButtons();
+  const list=dialogButtons(),recent=visibleRecentButtons();
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){
-    e.preventDefault();focusDialog(e.key==="ArrowDown"?list[0]:list.at(-1));
+    e.preventDefault();focusDialog(e.key==="ArrowDown"?recent[0]||list[0]:list.at(-1)||recent.at(-1));
   }else if(e.key==="Enter"){
-    e.preventDefault();if(list.length&&!e.repeat)void select(list[0].dataset.peer,true);
+    e.preventDefault();if(!e.repeat){if(recent.length)recent[0].click();else if(list.length)void select(list[0].dataset.peer,true);}
   }else if(e.key==="Escape"&&el("search").value){
     e.preventDefault();el("search").value="";recentSearchOpen=true;renderDialogs();
   }else if(e.key==="Escape"&&!el("recent-search-panel").hidden){

@@ -67,9 +67,16 @@ with sync_playwright() as p:
  assert pg.locator('#recent-search-panel').is_visible()
  assert pg.locator('[data-recent-peer]').evaluate_all('(xs)=>xs.map(n=>n.dataset.recentPeer)')[:2]==['3','1']
  assert pg.evaluate('()=>!Object.keys(localStorage).some(k=>String(localStorage[k]).includes("Gamma"))')
- pg.locator('[data-recent-peer="1"]').click();pg.wait_for_function('()=>peer==="1"')
+ # Recent chats participate in keyboard traversal in their visible order.
+ search.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.recentPeer')=='3'
+ pg.keyboard.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.recentPeer')=='1'
+ pg.keyboard.press('Home');pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.id')=='search'
+ search.press('ArrowDown');pg.keyboard.press('End');pg.keyboard.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.peer')=='1'
+ pg.keyboard.press('ArrowUp');assert pg.evaluate('()=>!!document.activeElement.dataset.recentPeer')
+ pg.locator('[data-recent-peer="1"]').focus();pg.keyboard.press('Enter');pg.wait_for_function('()=>peer==="1"')
  pg.evaluate('()=>back()');search.focus()
  assert pg.locator('[data-recent-peer]').first.get_attribute('data-recent-peer')=='1'
+ search.press('Enter');pg.wait_for_function('()=>peer==="1"');pg.evaluate('()=>back()');search.focus()
  pg.locator('#recent-search-close').click();assert pg.locator('#recent-search-panel').is_hidden()
  search.fill('a');search.fill('');assert pg.locator('#recent-search-panel').is_visible()
  pg.locator('#recent-search-clear').click();assert pg.locator('#recent-search-panel').is_hidden() and pg.locator('#recent-search-list button').count()==0
