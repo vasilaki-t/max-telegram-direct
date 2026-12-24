@@ -41,6 +41,17 @@ with sync_playwright() as p:
  assert dl.value.suggested_filename=='telegram-selected.txt'
  data=dl.value.path().read_text();assert 'Анна\nТекст <script>' in data and '10:15' in data and 'Вы\nSecond text' in data
  assert 'File' not in data and pg.evaluate('()=>copied.length===0')
+ # The system share sheet is an explicit plain-text action, not a Telegram forward.
+ pg.evaluate('()=>{window.multiShares=[];Object.defineProperty(navigator,"share",{configurable:true,value:async data=>multiShares.push(data)});Object.defineProperty(navigator,"canShare",{configurable:true,value:()=>false});paintSelection();}')
+ share=pg.locator('#selection-share');assert share.is_hidden()
+ pg.evaluate('()=>{Object.defineProperty(navigator,"canShare",{configurable:true,value:d=>typeof d.text==="string"});paintSelection();}')
+ assert share.is_visible() and pg.evaluate('()=>multiShares.length===0')
+ share.click()
+ assert pg.evaluate('()=>multiShares')==[{'text':'Текст <script>\nsynthetic line\n\nSecond text'}]
+ assert pg.evaluate('()=>copied.length===0&&selectedMessages.size===2') and pg.locator('#selection-bar').is_visible()
+ pg.evaluate('()=>Object.defineProperty(navigator,"share",{configurable:true,value:async()=>{throw new DOMException("cancel","AbortError")}})')
+ share.click();assert pg.locator('#selection-bar').is_visible()
+
  pg.locator('#selection-all').click();assert pg.locator('#selection-count').inner_text()=='Выбрано: 0'
  pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
  assert pg.locator('#selection-count').inner_text()=='Выбрано: 2' and pg.evaluate('()=>copied.length===0')

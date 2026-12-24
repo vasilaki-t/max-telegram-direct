@@ -1108,12 +1108,21 @@ function sameMessageGroup(previous,m,date,unread){
   // alone are not identities, and missing sender IDs must remain separate.
   return m.out||!!m.sender&&m.sender===previous.sender&&m.sender_name===previous.sender_name;
 }
+function selectedTextValue(){
+  return rows.filter(m=>m.text&&selectedMessages.has(String(m.id))).map(m=>m.text).join("\n\n");
+}
+function shareSelectedText(){
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const value=selectedTextValue();if(!canShareMessage(value))return;
+  shareMessageText(value);
+}
 function paintSelection(){
   const loaded=new Set(rows.filter(m=>m.text).map(m=>String(m.id)));
   for(const id of selectedMessages)if(!loaded.has(id))selectedMessages.delete(id);
   if(!selectionAnchor||!loaded.has(selectionAnchor)||!selectedMessages.has(selectionAnchor)){selectionAnchor=null;rangeArmed=false;}
   const range=el("selection-range");range.disabled=!selectionMode||selectionBusy||!selectionAnchor;range.textContent=rangeArmed?"Выберите конец":"Диапазон";range.setAttribute("aria-pressed",String(rangeArmed));
   show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;el("selection-export").disabled=el("selection-copy").disabled;el("selection-quote").disabled=el("selection-copy").disabled;el("selection-all").disabled=!selectionMode||!loaded.size||selectionBusy;
+  const shareAvailable=selectionMode&&selectedMessages.size>0&&canShareMessage(selectedTextValue());show("selection-share",!!shareAvailable);el("selection-share").disabled=!shareAvailable||selectionBusy;
   const all=loaded.size>0&&loaded.size===selectedMessages.size;el("selection-all").textContent=all?"Снять":"Все";el("selection-all").setAttribute("aria-label",all?"Снять все отметки":"Выбрать все загруженные текстовые сообщения");
   el("select-messages").setAttribute("aria-pressed",String(selectionMode));
   for(const b of el("messages").querySelectorAll("[data-select-message]")){
@@ -1159,7 +1168,7 @@ function exportSelection(){
 }
 async function copySelection(){
   if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
-  const value=rows.filter(m=>selectedMessages.has(String(m.id))&&m.text).map(m=>m.text).join("\n\n");if(!value)return;
+  const value=selectedTextValue();if(!value)return;
   const epoch=selectionEpoch,seq=chatSeq;selectionBusy=true;paintSelection();let ok=false;
   try{
     if(navigator.clipboard?.writeText)try{await navigator.clipboard.writeText(value);ok=true;}catch{}
@@ -2519,6 +2528,7 @@ el("selection-range").addEventListener("click",armSelectionRange);
 el("selection-export").addEventListener("click",exportSelection);
 el("selection-copy").addEventListener("click",()=>void copySelection());
 el("selection-quote").addEventListener("click",quoteSelection);
+el("selection-share").addEventListener("click",shareSelectedText);
 el("hide-screen").addEventListener("click",hideScreen);
 el("show-screen").addEventListener("click",showScreen);
 el("privacy-cover").addEventListener("cancel",e=>{e.preventDefault();});
