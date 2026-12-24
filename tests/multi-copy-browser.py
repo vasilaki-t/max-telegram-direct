@@ -61,6 +61,19 @@ with sync_playwright() as p:
  assert field.input_value()==expected and field.evaluate('(f)=>f.selectionEnd')==len(expected)
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0&&copied.length===1')
  assert pg.locator('#write script').count()==0
+ # Range selection is explicit on mobile or with Shift+click; nontext rows are excluded.
+ pg.evaluate('()=>{rows.push({id:4,text:"Later text",out:false,media:null,sender:"",sender_name:"",at:""});renderMessages()}')
+ pg.locator('#chat-tools').click();pg.locator('#select-messages').click();range_button=pg.locator('#selection-range')
+ assert range_button.is_disabled()
+ pg.locator('[data-select-message="1"]').click();range_button.click()
+ assert range_button.get_attribute('aria-pressed')=='true'
+ pg.locator('[data-select-message="4"]').click()
+ assert pg.evaluate('()=>[...selectedMessages].sort().join(",")==="1,2,4"&&rangeArmed===false')
+ pg.locator('#selection-all').click();assert pg.locator('#selection-count').inner_text()=='Выбрано: 0'
+ pg.locator('[data-select-message="4"]').click();pg.locator('[data-select-message="1"]').click(modifiers=['Shift'])
+ assert pg.evaluate('()=>[...selectedMessages].sort().join(",")==="1,2,4"')
+ assert pg.evaluate('()=>copied.length===1')
+ pg.locator('#selection-close').click()
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click();pg.locator('[data-select-message="2"]').click();pg.evaluate('()=>back()')
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
  assert '/api/dialogs/1/send' not in calls and not errors, errors

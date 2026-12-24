@@ -15,7 +15,7 @@ const messageBookmarks=new Map();let bookmarkSession=null,bookmarkRenderKey="";
 let messageResultSession=null,messageResultKey="",authorOptionsKey="",dateOptionsKey="";
 let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0,searchScan=null,searchScanResult="";
 let dialogFilter="all";
-let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessages=new Set();
+let selectionMode=false,selectionEpoch=0,selectionBusy=false,selectionAnchor=null,rangeArmed=false;const selectedMessages=new Set();
 let lastSync=0,syncProblem=false,syncManual=false;
 const playbackPositions=new Map(),mediaRateChoices=["0.5","0.75","1","1.25","1.5","1.75","2","2.5"];let playbackResume=null,mediaRates={audio:1,video:1};
 let textBlob=null,textFilename="";
@@ -1058,6 +1058,8 @@ function sameMessageGroup(previous,m,date,unread){
 function paintSelection(){
   const loaded=new Set(rows.filter(m=>m.text).map(m=>String(m.id)));
   for(const id of selectedMessages)if(!loaded.has(id))selectedMessages.delete(id);
+  if(!selectionAnchor||!loaded.has(selectionAnchor)||!selectedMessages.has(selectionAnchor)){selectionAnchor=null;rangeArmed=false;}
+  const range=el("selection-range");range.disabled=!selectionMode||selectionBusy||!selectionAnchor;range.textContent=rangeArmed?"Выберите конец":"Диапазон";range.setAttribute("aria-pressed",String(rangeArmed));
   show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;el("selection-export").disabled=el("selection-copy").disabled;el("selection-quote").disabled=el("selection-copy").disabled;el("selection-all").disabled=!selectionMode||!loaded.size||selectionBusy;
   const all=loaded.size>0&&loaded.size===selectedMessages.size;el("selection-all").textContent=all?"Снять":"Все";el("selection-all").setAttribute("aria-label",all?"Снять все отметки":"Выбрать все загруженные текстовые сообщения");
   el("select-messages").setAttribute("aria-pressed",String(selectionMode));
@@ -1065,16 +1067,31 @@ function paintSelection(){
     const selected=selectedMessages.has(b.dataset.selectMessage);b.setAttribute("aria-pressed",String(selected));b.textContent=selected?"☑":"☐";b.closest("[data-message-id]")?.classList.toggle("message-selected",selected);
   }
 }
-function resetSelection(){selectionEpoch++;selectionMode=false;selectionBusy=false;selectedMessages.clear();paintSelection();}
+function resetSelection(){selectionEpoch++;selectionMode=false;selectionBusy=false;selectionAnchor=null;rangeArmed=false;selectedMessages.clear();paintSelection();}
 function setSelection(active){
   if(!peer||phase!=="linked")return;
-  if(active){selectionEpoch++;selectionMode=true;selectedMessages.clear();setChatTools(false);}else resetSelection();
+  if(active){selectionEpoch++;selectionMode=true;selectionAnchor=null;rangeArmed=false;selectedMessages.clear();setChatTools(false);}else resetSelection();
   renderMessages({anchor:true});paintSelection();
 }
 function toggleAllSelected(){
   if(!selectionMode||selectionBusy||!peer||phase!=="linked")return;
   const ids=rows.filter(m=>m.text).map(m=>String(m.id)),all=ids.length>0&&ids.every(id=>selectedMessages.has(id));
-  selectedMessages.clear();if(!all)ids.forEach(id=>selectedMessages.add(id));paintSelection();
+  selectedMessages.clear();selectionAnchor=null;rangeArmed=false;if(!all)ids.forEach(id=>selectedMessages.add(id));paintSelection();
+}
+function chooseSelectedMessage(id,extend=false){
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const ids=rows.filter(m=>m.text).map(m=>String(m.id)),i=ids.indexOf(id),anchor=ids.indexOf(selectionAnchor);
+  if(i<0)return;
+  if((extend||rangeArmed)&&anchor>=0&&selectedMessages.has(selectionAnchor)){
+    for(const selected of ids.slice(Math.min(i,anchor),Math.max(i,anchor)+1))selectedMessages.add(selected);
+    selectionAnchor=id;
+  }else if(selectedMessages.has(id)){selectedMessages.delete(id);selectionAnchor=null;}
+  else{selectedMessages.add(id);selectionAnchor=id;}
+  rangeArmed=false;paintSelection();
+}
+function armSelectionRange(){
+  if(!selectionMode||selectionBusy||!selectionAnchor||!selectedMessages.has(selectionAnchor)||el("privacy-cover").open)return;
+  rangeArmed=!rangeArmed;paintSelection();
 }
 function exportSelection(){
   if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
@@ -1159,7 +1176,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
       menu.title="Действия сообщения";menu.setAttribute("aria-label","Действия сообщения");menu.setAttribute("aria-haspopup","dialog");meta.append(menu);
     }
     if(m.text){
-      if(selectionMode){const check=node("button","☐","quiet message-select");check.type="button";check.dataset.selectMessage=String(m.id);check.setAttribute("aria-label","Выбрать текст сообщения");check.setAttribute("aria-pressed","false");meta.append(check);}
+      if(selectionMode){const check=node("button","☐","quiet message-select");check.type="button";check.dataset.selectMessage=String(m.id);check.setAttribute("aria-label","Выбрать текст сообщения");check.setAttribute("aria-pressed","false");check.title="Выбрать сообщение · Shift + щелчок — диапазон";meta.append(check);}
     }
     entry.append(meta);root.append(entry);
   }
@@ -1263,7 +1280,7 @@ function messageMenuAction(e){
   if(kind==="copy"&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b);return;}
   if(kind==="quote"&&m.text){closeMessageMenu(false);insertPlainQuote(m);return;}
   if(kind==="share"&&m.text){closeMessageMenu();shareMessageText(m.text);return;}
-  if(kind==="select"&&m.text){closeMessageMenu();if(!selectionMode)setSelection(true);selectedMessages.add(id);paintSelection();messageEntry(id)?.querySelector("[data-select-message]")?.focus({preventScroll:true});return;}
+  if(kind==="select"&&m.text){closeMessageMenu();if(!selectionMode)setSelection(true);selectedMessages.add(id);selectionAnchor=id;rangeArmed=false;paintSelection();messageEntry(id)?.querySelector("[data-select-message]")?.focus({preventScroll:true});return;}
   const valid=messageMenuMedia.some(([selector])=>selector===kind),target=valid&&messageEntry(id)?.querySelector(kind);
   closeMessageMenu();if(target&&!target.disabled)target.click();
 }
@@ -1873,7 +1890,7 @@ function insertEmoji(value){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  privacyEpoch++;selectionEpoch++;selectionBusy=false;returnJump=null;updateJump();paintSelection();
+  privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
   draftClearUndo=null;paintDraftClear();closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
@@ -2427,6 +2444,7 @@ el("text-copy").addEventListener("click",()=>void copyTextFile());
 el("select-messages").addEventListener("click",()=>setSelection(!selectionMode));
 el("selection-close").addEventListener("click",()=>setSelection(false));
 el("selection-all").addEventListener("click",toggleAllSelected);
+el("selection-range").addEventListener("click",armSelectionRange);
 el("selection-export").addEventListener("click",exportSelection);
 el("selection-copy").addEventListener("click",()=>void copySelection());
 el("selection-quote").addEventListener("click",quoteSelection);
@@ -2489,7 +2507,7 @@ el("messages").addEventListener("click",async(e)=>{
   const day=e.target.closest("[data-day-jump]");if(day){openDayPicker(day.dataset.dayJump);return;}
   const menu=e.target.closest("[data-message-menu]");if(menu){openMessageMenu(menu.dataset.messageMenu);return;}
   const choice=e.target.closest("[data-select-message]");if(choice){
-    if(!selectionMode||selectionBusy)return;const id=choice.dataset.selectMessage;if(selectedMessages.has(id))selectedMessages.delete(id);else selectedMessages.add(id);paintSelection();return;
+    chooseSelectedMessage(choice.dataset.selectMessage,e.shiftKey);return;
   }
   const photo=e.target.closest(".photo-preview");if(photo&&!photo.disabled){openPhotoViewer(photo.dataset.pictureKey);return;}
   const b=e.target.closest("[data-file],[data-audio],[data-video],[data-media-preview],[data-text-preview]");if(!b||!peer||b.disabled||downloadTask||phase!=="linked")return;
