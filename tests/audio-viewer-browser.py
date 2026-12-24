@@ -29,8 +29,9 @@ def mock(route):
  if path.endswith('/file/1'):
   assert route.request.headers.get('authorization')=='Bearer synthetic'
   return route.fulfill(status=200,body=wav,headers={**headers,'Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':"attachment; filename=sample.wav",'Content-Type':'application/octet-stream'})
+ if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=next.wav'})
  if path.endswith('/file/2'):return route.fulfill(status=200,body=b'<html>not audio</html>',headers={**headers,'Content-Type':'application/octet-stream'})
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Files','preview':'Test','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Attachment','out':False,'media':{'label':'sample.wav','download':True}},{'id':2,'text':'Wrong','out':False,'media':{'label':'fake.mp3','download':True}},{'id':3,'text':'Long','out':False,'media':{'label':'long.wav','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[{'id':3,'text':'Other long','out':False,'media':{'label':'long.wav','download':True}}],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Files','preview':'Test','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Attachment','out':False,'media':{'label':'sample.wav','download':True}},{'id':2,'text':'Wrong','out':False,'media':{'label':'fake.mp3','download':True}},{'id':3,'text':'Long','out':False,'media':{'label':'long.wav','download':True}},{'id':4,'text':'Video','out':False,'media':{'label':'movie.webm','download':True}},{'id':5,'text':'Next','out':False,'media':{'label':'next.wav','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[{'id':3,'text':'Other long','out':False,'media':{'label':'long.wav','download':True}}],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -39,6 +40,8 @@ with sync_playwright() as p:
  play=pg.locator('[data-audio="1"]');play.wait_for();play.click();pg.locator('#audio-viewer').wait_for(state='visible')
  pg.wait_for_function('()=>el("audio-player").readyState>=1')
  assert pg.evaluate('()=>el("audio-player").paused&&el("audio-player").duration===1')
+ assert pg.locator('#media-prev-item').is_disabled() and not pg.locator('#media-next-item').is_disabled()
+ assert pg.locator('#media-item-count').inner_text().startswith('1 из 4')
  pg.locator('#media-rate').select_option('2')
  assert pg.evaluate('()=>el("audio-player").playbackRate===2&&el("audio-player").paused')
  pg.locator('#media-forward').click();pg.wait_for_function('()=>Math.abs(el("audio-player").currentTime-el("audio-player").duration)<.05')
@@ -71,7 +74,15 @@ with sync_playwright() as p:
  open_long();pg.wait_for_function('()=>Math.abs(el("audio-player").currentTime-10)<.05')
  pg.evaluate('()=>el("audio-player").currentTime=46');pg.locator('#audio-close').click()
  open_long();assert pg.evaluate('()=>el("audio-player").currentTime<.05')
- pg.evaluate('()=>el("audio-player").currentTime=15');pg.locator('#audio-close').click()
+ pg.evaluate('()=>el("audio-player").currentTime=15')
+ before=len(file_calls);pg.locator('#media-next-item').click();pg.wait_for_function('()=>audioMid==="5"&&el("audio-player").readyState>=1')
+ assert pg.evaluate('()=>el("audio-player").paused') and file_calls[-1].endswith('/file/5') and len(file_calls)==before+1
+ assert pg.locator('#media-next-item').is_disabled() and pg.locator('#media-item-count').inner_text().startswith('4 из 4')
+ pg.locator('#media-prev-item').click();pg.wait_for_function('()=>audioMid==="3"&&Math.abs(el("audio-player").currentTime-15)<.05')
+ assert pg.evaluate('()=>el("audio-player").paused')
+ assert len(file_calls)==before+2 and file_calls[-1].endswith('/file/3')
+ assert not any(x.endswith('/file/4') for x in file_calls)
+ pg.locator('#audio-close').click()
  assert pg.evaluate('()=>playbackPositions.size===1')
  pg.evaluate('()=>reset()');assert pg.evaluate('()=>playbackPositions.size===0')
  assert not errors,errors;print(w,'explicit WAV playback, safe format guard, download unchanged and chat cleanup pass');b.close()
