@@ -42,7 +42,12 @@ with sync_playwright() as p:
  else:assert more.is_hidden() and pg.locator('#selection-export').is_visible()
  pg.locator('#selection-close').click();assert pg.locator('#selection-bar').is_hidden() and more.get_attribute('aria-expanded')=='false'
  pg.locator('#find-message').click();toggle=pg.locator('#message-filter-toggle');before_filter=pg.locator('#timeline').bounding_box()['height']
- if w<=400:
+ if w<=400 or 400<w<=1000 and h<=500:
+  if w>400:
+   assert before_filter>=h*.50,(w,h,before_filter)
+   pg.locator('#message-query').fill('message');assert pg.locator('#message-results-open').is_enabled()
+   assert pg.evaluate('()=>el("message-search").scrollWidth<=el("message-search").clientWidth+1')
+   pg.locator('#message-query').fill('')
   assert toggle.is_visible() and pg.locator('#message-kind').is_hidden()
   toggle.click();assert pg.locator('#message-kind').is_visible() and pg.locator('#timeline').bounding_box()['height']<before_filter-20
   pg.locator('#message-kind').select_option('photo');assert toggle.inner_text()=='Фильтры (1)'
