@@ -14,6 +14,7 @@ let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0
 let dialogFilter="all";
 let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessages=new Set();
 let lastSync=0,syncProblem=false,syncManual=false;
+const playbackPositions=new Map();let playbackResume=null;
 let photoSwipe=null,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
@@ -642,7 +643,23 @@ function seekMedia(delta){
   const p=activeMediaPlayer();if(!p||!Number.isFinite(p.duration)||p.duration<=0)return;
   p.currentTime=Math.max(0,Math.min(p.duration,p.currentTime+delta));
 }
+function rememberMediaPosition(){
+  const r=playbackResume,p=activeMediaPlayer();
+  if(!r||r.epoch!==sessionEpoch||r.seq!==chatSeq||!p||p.currentSrc!==audioUrl||!Number.isFinite(p.duration)||p.duration<30||!Number.isFinite(p.currentTime))return;
+  playbackPositions.delete(r.key);
+  if(p.currentTime>=2&&p.duration-p.currentTime>=2){playbackPositions.set(r.key,{size:r.size,duration:p.duration,time:p.currentTime});if(playbackPositions.size>32)playbackPositions.delete(playbackPositions.keys().next().value);}
+}
+function restoreMediaPosition(player){
+  const r=playbackResume;
+  if(!r||r.applied||r.epoch!==sessionEpoch||r.seq!==chatSeq||player!==activeMediaPlayer()||player.currentSrc!==audioUrl||player.readyState<1||!Number.isFinite(player.duration))return;
+  r.applied=true;const saved=playbackPositions.get(r.key);
+  if(!saved)return;
+  if(saved.size!==r.size||Math.abs(saved.duration-player.duration)>=0.25||saved.time<2||player.duration-saved.time<2){playbackPositions.delete(r.key);return;}
+  if(!player.paused)return;
+  try{player.currentTime=saved.time;el("audio-status").textContent="Позиция сохранена · нажмите воспроизведение.";}catch{}
+}
 function closeAudioViewer(restoreFocus=true){
+  rememberMediaPosition();playbackResume=null;
   const id=audioMid;audioMid="";
   for(const player of [el("audio-player"),el("video-player")]){player.pause();player.removeAttribute("src");player.load();player.playbackRate=1;player.hidden=true;}
   if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl="";el("media-rate").value="1";updateMediaControls();
@@ -651,7 +668,7 @@ function closeAudioViewer(restoreFocus=true){
   if(restoreFocus&&id)[...el("messages").querySelectorAll("[data-audio],[data-video],[data-media-preview]")].find(b=>(b.dataset.audio||b.dataset.video||b.dataset.mediaPreview)===id)?.focus({preventScroll:true});
 }
 function openAudioViewer(blob,mime,name,id){
-  closeAudioViewer(false);audioUrl=URL.createObjectURL(new Blob([blob],{type:mime}));audioMid=id;
+  closeAudioViewer(false);audioUrl=URL.createObjectURL(new Blob([blob],{type:mime}));audioMid=id;playbackResume={key:JSON.stringify([peer,id,mime,name]),size:blob.size,epoch:sessionEpoch,seq:chatSeq,applied:false};
   const video=mime.startsWith("video/"),player=el(video?"video-player":"audio-player");
   el("audio-viewer-title").textContent=video?"Видео":"Аудио";el("audio-close").setAttribute("aria-label",video?"Закрыть видео":"Закрыть аудио");
   el("audio-name").textContent=name;player.hidden=false;player.src=audioUrl;player.playbackRate=1;updateMediaControls();
@@ -1489,7 +1506,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("enter-send").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("enter-send").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -1853,7 +1870,7 @@ document.addEventListener("keydown",e=>{
 el("media-back").addEventListener("click",()=>seekMedia(-10));
 el("media-forward").addEventListener("click",()=>seekMedia(10));
 el("media-rate").addEventListener("change",()=>{const p=activeMediaPlayer(),v=el("media-rate").value;if(p&&["1","1.25","1.5","2"].includes(v))p.playbackRate=Number(v);});
-for(const id of ["audio-player","video-player"])for(const event of ["loadedmetadata","durationchange","ratechange","emptied"])el(id).addEventListener(event,updateMediaControls);
+for(const id of ["audio-player","video-player"])for(const event of ["loadedmetadata","durationchange","ratechange","emptied"])el(id).addEventListener(event,()=>{updateMediaControls();if(event==="loadedmetadata"||event==="durationchange")restoreMediaPosition(el(id));});
 el("audio-close").addEventListener("click",()=>closeAudioViewer());
 el("audio-viewer").addEventListener("cancel",e=>{e.preventDefault();closeAudioViewer();});
 el("audio-viewer").addEventListener("click",e=>{if(e.target===el("audio-viewer"))closeAudioViewer();});
