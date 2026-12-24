@@ -7,7 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0,unreadLoad=null;
+let loginStateRev=0,unreadLoad=null,mediaPage=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -947,7 +947,7 @@ function paintUnreadMore(){
   const available=!!peer&&!!boundary?.partial&&older&&rows.length<=200;
   show("unread-more",available);
   button.textContent=loading?"Загрузка…":"Загрузить раньше";
-  button.disabled=!available||loading||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  button.disabled=!available||loading||mediaPage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
   button.setAttribute("aria-busy",String(loading));
 }
 async function loadUnreadEarlier(){
@@ -960,7 +960,7 @@ async function loadUnreadEarlier(){
   finally{if(unreadLoad===task){unreadLoad=null;paintUnreadMore();}}
 }
 function paintHistoryState(){
-  paintUnreadMore();
+  paintUnreadMore();paintMediaMore();
   const offline=navigator.onLine===false,waiting=Date.now()<blockedUntil;
   const label=!peer?"Откройте диалог, чтобы увидеть историю.":historyState==="loading"?"Загружаем историю…":historyState==="error"?(offline?"Нет сети. История не загружена.":waiting?"Сервер просит подождать.":"Не удалось загрузить историю."):"Нет сообщений";
   el("blank").textContent=label;show("blank",!rows.length);
@@ -1254,9 +1254,34 @@ function paintMediaMonths(records){
   select.disabled=options.length<2;
   return select.value;
 }
+function paintMediaMore(){
+  const button=el("media-load-older"),loading=mediaPage?.seq===chatSeq;
+  const available=el("media-browser").open&&!!peer&&older&&rows.length<=200;
+  show("media-load-older",available);
+  button.disabled=!available||loading||unreadLoad?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  button.textContent=loading?"Загружаем историю…":"Загрузить предыдущие сообщения";
+  button.setAttribute("aria-busy",String(!!loading));
+}
+async function loadMediaEarlier(){
+  const button=el("media-load-older");
+  if(button.hidden||button.disabled||phase!=="linked"||!peer||el("privacy-cover").open)return;
+  const task={peer,seq:chatSeq,epoch:sessionEpoch};mediaPage=task;paintMediaMore();el("media-load-status").textContent="";
+  try{await fetchHistory("older");}
+  catch(e){
+    if(mediaPage===task&&task.peer===peer&&task.seq===chatSeq&&task.epoch===sessionEpoch){
+      if(e.status===401)handle(e);
+      else{if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;
+        if(el("media-browser").open)el("media-load-status").textContent="Не удалось загрузить предыдущие сообщения. Повторите попытку.";
+        paintSync();
+      }
+    }
+  }finally{
+    if(mediaPage===task){mediaPage=null;paintMediaMore();paintUnreadMore();}
+  }
+}
 function paintMediaBrowser(){
   if(!el("media-browser").open)return;
-  const term=normalizeChatSearch(el("media-query").value);
+  paintMediaMore();const term=normalizeChatSearch(el("media-query").value);
   const records=mediaRecords(),month=paintMediaMonths(records);
   const items=records.filter(item=>(month==="all"||item.month===month)&&(!term||term.split(/\s+/).every(word=>normalizeChatSearch(item.searchText).includes(word))));
   const matches=items.filter(item=>mediaFilter==="all"||item.categories.includes(mediaFilter));
@@ -1388,7 +1413,7 @@ async function copyCatalogLink(button){
 }
 function closeMediaBrowser(restoreFocus=true){
   mediaCopyEpoch++;const dialog=el("media-browser");if(dialog.open)dialog.close();
-  el("media-list").replaceChildren();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";mediaCopyStatus("");
+  el("media-list").replaceChildren();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";el("media-load-status").textContent="";paintMediaMore();mediaCopyStatus("");
   mediaFilter="all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();
   if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
 }
@@ -1425,7 +1450,7 @@ function stopSearchScan(){
 async function searchEarlier(){
   if(searchScan){stopSearchScan();return;}
   const term=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value,author=el("message-author").value,day=el("message-date").value;
-  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||unreadLoad?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil)return;
+  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil)return;
   const scan={seq:chatSeq,term,kind,author,day,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
   try{
     for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
@@ -2021,7 +2046,7 @@ el("retry-history").addEventListener("click",async()=>{
   try{await fetchHistory("open");}catch(e){handle(e);}
 });
 el("older").addEventListener("click",async()=>{
-  const b=el("older");if(b.disabled||searchScan||unreadLoad?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
+  const b=el("older");if(b.disabled||searchScan||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
   try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;paintUnreadMore();}
 });
 for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.setAttribute("aria-label",label);b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}
@@ -2068,6 +2093,7 @@ el("chat-media").addEventListener("click",openMediaBrowser);
 el("media-browser-close").addEventListener("click",()=>closeMediaBrowser());
 el("media-browser").addEventListener("cancel",e=>{e.preventDefault();closeMediaBrowser();});
 el("media-browser").addEventListener("click",e=>{if(e.target===el("media-browser"))closeMediaBrowser();});
+el("media-load-older").addEventListener("click",()=>void loadMediaEarlier());
 el("media-month").addEventListener("change",()=>{mediaCopyEpoch++;mediaCopyStatus("");paintMediaBrowser();});
 el("media-list").addEventListener("keydown",e=>resultListKeys(e,el("media-list"),"[data-media-message]"));
 el("media-query").addEventListener("keydown",e=>{

@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-calls=[]
+calls=[];older_chat=[False];fail_older=[True]
 import io,wave
 f=io.BytesIO()
 with wave.open(f,'wb') as a:a.setnchannels(1);a.setsampwidth(2);a.setframerate(8000);a.writeframes(bytes(16000))
@@ -19,6 +19,12 @@ def mock(route):
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'at':'2026-10-15T12:00:00Z','text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'at':'2026-10-16T12:00:00Z','text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'at':'2026-11-15T12:00:00Z','text':'Link https://safe.example/path and https://another.example/long?x=2. javascript:alert(1)'},{'id':4,'text':'Plain text javascript:alert(9)'},{'id':5,'at':'2026-11-16T12:00:00Z','text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path=='/api/dialogs/2/history' and older_chat[0]:
+  if u.query=='before=41':
+   calls.append('before=41')
+   if fail_older[0]:return route.fulfill(status=503,body='{"detail":"unavailable"}',headers=headers,content_type='application/json')
+   return route.fulfill(status=200,body=json.dumps({'messages':[{'id':1,'at':'2026-09-15T12:00:00Z','text':'archive file','media':{'label':'archive.pdf','download':True}}],'older':False}),headers=headers,content_type='application/json')
+  vals[path]={'messages':[{'id':41,'at':'2026-11-15T12:00:00Z','text':'latest file','media':{'label':'latest.pdf','download':True}}],'older':True}
  if path.endswith('/file/2'):return route.fulfill(status=200,body=b'%PDF-synthetic',headers={**headers,'Content-Type':'application/octet-stream'})
  if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=sample.wav'})
  if path.endswith('/photo/1'):return route.fulfill(status=404,headers=headers)
@@ -115,5 +121,17 @@ with sync_playwright() as p:
  assert pg.locator('#media-browser').is_hidden() and pg.locator('#media-list li').count()==0 and pg.locator('#media-month option').count()==0
  pg.locator('#chat-media').click();assert pg.get_by_text('В загруженной истории ничего нет.').is_visible()
  assert [path for path in calls if '/file/' in path]==['/api/dialogs/1/file/5','/api/dialogs/1/file/2']
+ pg.locator('#media-browser-close').click();older_chat[0]=True;pg.evaluate('()=>refreshLinked(true)')
+ pg.locator('[data-message-id="41"]').wait_for();pg.locator('#chat-media').click()
+ pg.locator('[data-media-filter="file"]').click();pg.locator('#media-query').fill('archive')
+ assert pg.locator('[data-media-message]').count()==0 and pg.locator('#media-load-older').is_visible()
+ assert calls.count('before=41')==0
+ pg.locator('#media-load-older').click();pg.get_by_text('Не удалось загрузить предыдущие сообщения. Повторите попытку.').wait_for()
+ assert pg.locator('#media-browser').is_visible() and not pg.locator('#media-load-older').is_disabled()
+ fail_older[0]=False;pg.locator('#media-load-older').click();pg.locator('[data-media-message="1"]').wait_for()
+ assert pg.locator('#media-query').input_value()=='archive' and pg.locator('[data-media-filter="file"]').get_attribute('aria-pressed')=='true'
+ assert calls.count('before=41')==2 and pg.locator('#media-load-older').is_hidden()
+ assert pg.locator('#media-month option[value="2026-09"]').count()==1 and pg.locator('#media-load-status').inner_text()==''
+ assert pg.evaluate('()=>!historyWindow&&document.documentElement.scrollWidth<=innerWidth')
  assert not errors,errors
  print(w,'loaded media categories, jump, empty state and chat-switch cleanup pass');b.close()
