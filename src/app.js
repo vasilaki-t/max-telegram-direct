@@ -1667,13 +1667,33 @@ async function copyCatalogLinks(){
     if(mediaBulkCopy===task){mediaBulkCopy=null;paintMediaBulkCopy();}
   }
 }
+function catalogPhotoBatchCandidates(){
+  if(!el("media-browser").open||mediaFilter!=="photo"||el("privacy-cover").open)return [];
+  return [...el("media-list").querySelectorAll('[data-catalog-action="photo-load"]')].filter(b=>!b.disabled).slice(0,6);
+}
+function paintMediaPhotoBatch(){
+  const button=el("media-load-photo-batch"),count=catalogPhotoBatchCandidates().length;
+  const loading=el("media-browser").open&&mediaFilter==="photo"&&!!el("media-list").querySelector('[data-catalog-action="photo-load"][aria-busy="true"]');
+  show("media-load-photo-batch",count>1||loading);button.disabled=count<2||loading||navigator.onLine===false;
+  button.textContent=loading?"Загружаем превью…":"Загрузить превью ("+count+")";button.setAttribute("aria-busy",String(loading));
+}
+function loadCatalogPhotoBatch(){
+  const button=el("media-load-photo-batch");
+  if(button.hidden||button.disabled||!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const records=new Map(mediaRecords().map(m=>[m.id,m]));
+  const candidates=catalogPhotoBatchCandidates().map(b=>b.dataset.catalogId);
+  for(const id of candidates){
+    const target=messageEntry(id)?.querySelector(".photo-preview");if(records.get(id)?.photoState==="missing"&&target)queuePicture(target);
+  }
+  paintMediaBrowser();
+}
 function paintMediaBrowser(){
   if(!el("media-browser").open)return;
   paintMediaMore();const term=normalizeChatSearch(el("media-query").value);
   const records=mediaRecords(),month=paintMediaMonths(records);
   const items=records.filter(item=>(month==="all"||item.month===month)&&(!term||term.split(/\s+/).every(word=>normalizeChatSearch(item.searchText).includes(word))));
   const matches=items.filter(item=>mediaFilter==="all"||item.categories.includes(mediaFilter));
-  const key=JSON.stringify([mediaFilter,term,month,items,!!downloadTask,navigator.onLine]);if(key===mediaRenderKey){paintMediaBulkCopy();return;}mediaRenderKey=key;
+  const key=JSON.stringify([mediaFilter,term,month,items,!!downloadTask,navigator.onLine]);if(key===mediaRenderKey){paintMediaBulkCopy();paintMediaPhotoBatch();return;}mediaRenderKey=key;
   for(const b of el("media-filters").querySelectorAll("[data-media-filter]")){
     const f=b.dataset.mediaFilter, count=f==="all"?items.length:items.filter(item=>item.categories.includes(f)).length;
     const name={all:"Все",photo:"Фото",file:"Файлы",link:"Ссылки",audio:"Аудио",video:"Видео"}[f];
@@ -1729,7 +1749,7 @@ function paintMediaBrowser(){
     root.append(li);
   }
   if(!matches.length)root.append(node("li",term||month!=="all"?"В загруженных вложениях ничего не найдено.":"В загруженной истории ничего нет.","fine"));
-  paintMediaBulkCopy();
+  paintMediaBulkCopy();paintMediaPhotoBatch();
   if(focused||activeAction||activeLink||activeCopyLink)([...root.querySelectorAll("[data-media-message],[data-catalog-action],[data-catalog-link],[data-catalog-copy-link]")].find(b=>!b.disabled&&(focused?b.dataset.mediaMessage===focused:activeLink?b.dataset.catalogLink===activeLink:activeCopyLink?b.dataset.catalogCopyLink===activeCopyLink:b.dataset.catalogAction===activeAction&&b.dataset.catalogId===activeId))||el("media-query")).focus({preventScroll:true});
 }
 let dayPickerPeer="",dayPickerKey="",dayPickerOrigin="";
@@ -1850,7 +1870,7 @@ async function copyCatalogLink(button){
 }
 function closeMediaBrowser(restoreFocus=true){
   mediaCopyEpoch++;const dialog=el("media-browser");if(dialog.open)dialog.close();
-  el("media-list").replaceChildren();paintMediaBulkCopy();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";el("media-load-status").textContent="";paintMediaMore();mediaCopyStatus("");
+  el("media-list").replaceChildren();paintMediaBulkCopy();paintMediaPhotoBatch();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";el("media-load-status").textContent="";paintMediaMore();mediaCopyStatus("");
   mediaFilter="all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();
   if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
 }
@@ -2696,6 +2716,7 @@ el("media-browser-close").addEventListener("click",()=>closeMediaBrowser());
 el("media-browser").addEventListener("cancel",e=>{e.preventDefault();closeMediaBrowser();});
 el("media-browser").addEventListener("click",e=>{if(e.target===el("media-browser"))closeMediaBrowser();});
 el("media-copy-all-links").addEventListener("click",()=>void copyCatalogLinks());
+el("media-load-photo-batch").addEventListener("click",loadCatalogPhotoBatch);
 el("media-load-older").addEventListener("click",()=>void loadMediaEarlier());
 el("media-month").addEventListener("change",()=>{mediaCopyEpoch++;mediaCopyStatus("");paintMediaBrowser();});
 el("media-list").addEventListener("keydown",e=>resultListKeys(e,el("media-list"),"[data-media-message]"));

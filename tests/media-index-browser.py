@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-calls=[];older_chat=[False];fail_older=[True]
+calls=[];older_chat=[False];fail_older=[True];photo_chat=[False]
 import io,wave
 from PIL import Image
 preview=io.BytesIO();Image.new('RGB',(24,24),'#225577').save(preview,format='JPEG');jpeg=preview.getvalue()
@@ -27,9 +27,10 @@ def mock(route):
    if fail_older[0]:return route.fulfill(status=503,body='{"detail":"unavailable"}',headers=headers,content_type='application/json')
    return route.fulfill(status=200,body=json.dumps({'messages':[{'id':1,'at':'2026-09-15T12:00:00Z','text':'archive file','media':{'label':'archive.pdf','download':True}}],'older':False}),headers=headers,content_type='application/json')
   vals[path]={'messages':[{'id':41,'at':'2026-11-15T12:00:00Z','text':'latest file','media':{'label':'latest.pdf','download':True}}],'older':True}
+ if path=='/api/dialogs/2/history' and photo_chat[0]:vals[path]={'messages':[{'id':i,'at':'2026-10-15T12:00:00Z' if i<18 else '2026-11-15T12:00:00Z','media':{'image_id':f'photo-{i}','label':f'Photo {i}'}} for i in range(11,19)],'older':False}
  if path.endswith('/file/2'):return route.fulfill(status=200,body=b'%PDF-synthetic',headers={**headers,'Content-Type':'application/octet-stream'})
  if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=sample.wav'})
- if path.endswith('/photo/1'):return route.fulfill(status=200,body=jpeg,headers={**headers,'Content-Type':'image/jpeg'})
+ if '/photo/' in path:return route.fulfill(status=200,body=jpeg,headers={**headers,'Content-Type':'image/jpeg'})
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -162,5 +163,15 @@ with sync_playwright() as p:
  assert calls.count('before=41')==2 and pg.locator('#media-load-older').is_hidden()
  assert pg.locator('#media-month option[value="2026-09"]').count()==1 and pg.locator('#media-load-status').inner_text()==''
  assert pg.evaluate('()=>!historyWindow&&document.documentElement.scrollWidth<=innerWidth')
+ pg.locator('#media-browser-close').click();older_chat[0]=False;photo_chat[0]=True;pg.evaluate('()=>fetchHistory("return")')
+ pg.locator('#chat-media').click();pg.locator('[data-media-filter="photo"]').click();pg.locator('#media-month').select_option('2026-10')
+ batch=pg.locator('#media-load-photo-batch');assert batch.is_visible() and batch.inner_text()=='Загрузить превью (6)'
+ before=len([x for x in calls if '/photo/' in x]);batch.click()
+ pg.wait_for_function('()=>document.querySelectorAll("[data-catalog-action=photo]").length===6')
+ loaded=[x for x in calls if '/photo/' in x][before:];assert loaded==[f'/api/dialogs/2/photo/{i}' for i in range(17,11,-1)],loaded
+ assert batch.is_hidden() and pg.locator('[data-catalog-action="photo-load"][data-catalog-id="11"]').is_visible()
+ assert pg.locator('[data-media-message="18"]').count()==0
+ pg.locator('#media-month').select_option('2026-11');assert pg.locator('[data-catalog-action="photo-load"][data-catalog-id="18"]').is_visible()
+ assert len([x for x in calls if '/photo/' in x])==before+6
  assert not errors,errors
  print(w,'loaded media categories, jump, empty state and chat-switch cleanup pass');b.close()
