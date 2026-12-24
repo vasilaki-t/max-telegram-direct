@@ -46,6 +46,26 @@ with sync_playwright() as p:
  pg.locator('#show-screen').click()
  assert pg.locator('#write').input_value()=='draft private'
  assert pg.locator('[data-message-id="4"]').is_visible()
+ # Late clipboard failure must never trigger fallback after hiding/reopening.
+ pg.evaluate('''()=>{window.fallbackCalls=0;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:()=>new Promise((_,reject)=>window.rejectClipboard=reject)}});document.execCommand=()=>{fallbackCalls++;return true;};}''')
+ if not pg.locator('#select-messages').is_visible():pg.locator('#chat-tools').click()
+ pg.locator('#select-messages').click()
+ pg.locator('[data-select-message="4"]').click();pg.locator('#selection-copy').click()
+ pg.wait_for_function('()=>selectionBusy&&typeof rejectClipboard==="function"')
+ pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click()
+ assert pg.locator('#selection-bar').is_visible() and pg.locator('#selection-count').inner_text()=='Выбрано: 1' and not pg.locator('#selection-copy').is_disabled()
+ pg.evaluate('()=>rejectClipboard(Error("old denied"))');pg.wait_for_timeout(50)
+ assert pg.evaluate('()=>fallbackCalls===0&&!selectionBusy') and pg.locator('#selection-bar').is_visible()
+ pg.locator('#selection-close').click()
+ pg.locator('[data-message-menu="4"]').click();pg.locator('[data-message-action="copy"]').click()
+ pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click();pg.evaluate('()=>rejectClipboard(Error("old single denied"))')
+ pg.wait_for_timeout(50);assert pg.evaluate('()=>fallbackCalls===0') and pg.locator('.clipboard-helper').count()==0
+ # New explicit copy after reopening still works normally.
+ pg.evaluate('()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("deny")}}})')
+ pg.locator('[data-message-menu="4"]').click();pg.locator('[data-message-action="copy"]').click()
+ pg.wait_for_function('()=>fallbackCalls===1')
+ assert pg.locator('#write').input_value()=='draft private'
+ if not pg.locator('#hide-screen').is_visible():pg.locator('#chat-tools').click()
  pg.locator('#hide-screen').click();pg.evaluate('()=>clearLinkedData()')
  assert pg.locator('#privacy-cover').is_visible() and not pg.locator('#app').is_visible()
  pg.locator('#show-screen').click();assert pg.locator('#privacy-cover').is_hidden() and pg.locator('#messages li').count()==0

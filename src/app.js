@@ -7,7 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null;
+let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -1023,7 +1023,7 @@ function toggleAllSelected(){
   selectedMessages.clear();if(!all)ids.forEach(id=>selectedMessages.add(id));paintSelection();
 }
 function exportSelection(){
-  if(!selectionMode||selectionBusy||!peer||phase!=="linked")return;
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
   const selected=rows.filter(m=>selectedMessages.has(String(m.id))&&m.text);if(!selected.length)return;
   const value=selected.map(m=>{
     const date=m.at?new Date(m.at):null,when=localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"Дата не указана";
@@ -1034,12 +1034,12 @@ function exportSelection(){
   notice("Выбранные сообщения переданы браузеру как TXT.");
 }
 async function copySelection(){
-  if(!selectionMode||selectionBusy||!peer||phase!=="linked")return;
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
   const value=rows.filter(m=>selectedMessages.has(String(m.id))&&m.text).map(m=>m.text).join("\n\n");if(!value)return;
   const epoch=selectionEpoch,seq=chatSeq;selectionBusy=true;paintSelection();let ok=false;
   try{
     if(navigator.clipboard?.writeText)try{await navigator.clipboard.writeText(value);ok=true;}catch{}
-    if(epoch!==selectionEpoch||seq!==chatSeq)return;
+    if(epoch!==selectionEpoch||seq!==chatSeq||el("privacy-cover").open)return;
     if(!ok)ok=fallbackCopy(value);
     el("copy-status").textContent=ok?"Выбранные сообщения скопированы.":"Буфер обмена недоступен.";
     if(ok){setSelection(false);notice("Выбранные сообщения скопированы.");}else notice("Не удалось скопировать выбранные сообщения.");
@@ -1117,6 +1117,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   updateMessageSearch(false);paintPhotoViewer();paintDownloadButtons();paintMediaBrowser();paintChatInfo();paintDayPicker();paintSelection();paintBookmarks();
 }
 function fallbackCopy(text,parent=document.body){
+  if(el("privacy-cover").open)return false;
   const helper=node("textarea",undefined,"clipboard-helper"),focused=document.activeElement;
   helper.value=text;helper.readOnly=true;helper.setAttribute("aria-hidden","true");
   parent.append(helper);helper.focus({preventScroll:true});helper.select();
@@ -1125,16 +1126,16 @@ function fallbackCopy(text,parent=document.body){
   finally{helper.remove();if(focused?.isConnected)focused.focus({preventScroll:true});}
 }
 async function copyMessage(button){
-  if(phase!=="linked"||!peer)return;
+  if(phase!=="linked"||!peer||el("privacy-cover").open)return;
   const m=rows.find(row=>String(row.id)===button.dataset.copy);
   if(!m?.text)return;
-  const epoch=sessionEpoch,seq=chatSeq;let copied=false;
+  const epoch=sessionEpoch,seq=chatSeq,coverEpoch=privacyEpoch;let copied=false;
   button.disabled=true;
   try{
     if(navigator.clipboard?.writeText){
       try{await navigator.clipboard.writeText(m.text);copied=true;}catch{}
     }
-    if(epoch!==sessionEpoch||seq!==chatSeq)return;
+    if(epoch!==sessionEpoch||seq!==chatSeq||coverEpoch!==privacyEpoch||el("privacy-cover").open)return;
     if(!copied)copied=fallbackCopy(m.text);
     if(copied){
       el("copy-status").textContent="Текст скопирован.";notice("Текст скопирован.");button.textContent="✓";
@@ -1158,12 +1159,12 @@ function canShareMessage(text){
   try{return typeof navigator.canShare!=="function"||navigator.canShare({text});}catch{return false;}
 }
 function shareMessageText(text){
-  if(!canShareMessage(text))return;
-  const epoch=sessionEpoch,seq=chatSeq;
+  if(!canShareMessage(text)||el("privacy-cover").open)return;
+  const epoch=sessionEpoch,seq=chatSeq,coverEpoch=privacyEpoch;
   try{
     const task=navigator.share({text});
-    Promise.resolve(task).catch(e=>{if(epoch===sessionEpoch&&seq===chatSeq&&e?.name!=="AbortError")notice("Не удалось открыть системное меню. Можно скопировать текст.");});
-  }catch(e){if(epoch===sessionEpoch&&seq===chatSeq&&e?.name!=="AbortError")notice("Не удалось открыть системное меню. Можно скопировать текст.");}
+    Promise.resolve(task).catch(e=>{if(epoch===sessionEpoch&&seq===chatSeq&&coverEpoch===privacyEpoch&&!el("privacy-cover").open&&e?.name!=="AbortError")notice("Не удалось открыть системное меню. Можно скопировать текст.");});
+  }catch(e){if(epoch===sessionEpoch&&seq===chatSeq&&coverEpoch===privacyEpoch&&!el("privacy-cover").open&&e?.name!=="AbortError")notice("Не удалось открыть системное меню. Можно скопировать текст.");}
 }
 function openMessageMenu(id){
   if(!peer||phase!=="linked"||el("privacy-cover").open)return;
@@ -1787,6 +1788,7 @@ function insertEmoji(value){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
+  privacyEpoch++;selectionEpoch++;selectionBusy=false;paintSelection();
   draftClearUndo=null;paintDraftClear();closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
