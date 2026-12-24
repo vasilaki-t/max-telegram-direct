@@ -37,6 +37,11 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>document.activeElement.id!=="write"')
  open_chat(pg,'2');assert pg.locator('#write').evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[2,2]
  open_chat(pg,'1');assert pg.locator('#write').evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[1,5]
+ # A real user's subsequent focus/selection takes priority over any
+ # deferred native-engine selection repair, never reopen the keyboard.
+ pg.locator('#write').focus();pg.locator('#write').evaluate('(f)=>f.setSelectionRange(3,3)')
+ pg.evaluate('()=>el("write").dispatchEvent(new Event("selectionchange",{bubbles:true}))')
+ assert pg.locator('#write').evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[3,3] and pg.evaluate('()=>draftRestoreGuard===null')
  pg.locator('#write').fill('retry me');state['fail']=True;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
  assert pg.locator('#write').input_value()=='retry me';assert pg.locator('#send-status').is_visible()
  state['fail']=False;pg.locator('#send').click();pg.wait_for_function('()=>!busy')

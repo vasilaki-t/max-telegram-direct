@@ -8,7 +8,7 @@ let browserNotifyEnabled=false,browserNotifyBusy=false,browserUnreadBaseline=nul
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let readingResume=null,readingResumeTask=null,composerComposing=false,loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null,draftInsertUndo=null;
+let draftRestoreGuard=null,readingResume=null,readingResumeTask=null,composerComposing=false,loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null,draftInsertUndo=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -980,6 +980,7 @@ function restoreDraftPosition(id){
   // Restore the cursor without focusing or opening a mobile keyboard.
   f.setSelectionRange(saved.start,saved.end,saved.direction);
   f.scrollTop=saved.scroll;
+  draftRestoreGuard={id,seq:chatSeq,epoch:sessionEpoch,text:f.value,...saved};
 }
 function hasDraft(id){return !!drafts.get(id)?.trim();}
 function draftPreview(id){
@@ -2489,7 +2490,7 @@ function insertEmoji(value){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  composerComposing=false;privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
+  draftRestoreGuard=null;composerComposing=false;privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
   // Browser-native text selection is separate from our message selection
   // mode. Dismiss it and any pending touch menu before masking the screen.
   getSelection()?.removeAllRanges();cancelMessagePress();
@@ -2541,18 +2542,18 @@ async function select(id,keyboard=false){
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(normalizeChatSearch(el("search").value))rememberRecentSearch(id);closeRecentSearches();
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
-  composerComposing=false;
+  draftRestoreGuard=null;composerComposing=false;
   if(!peer)rememberHiddenDialogAnchor();
   if(peer){rememberDraftPosition(peer);rememberReadingPosition(peer);}
   readingResume=null;readingResumeTask=null;
   el("copy-status").textContent="";resetSelection();closeGlobalMessageSearch(false);closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
   pushBrowserChatMarker();paintRoomIdentity(d);el("write").value=drafts.get(id)||"";
-  show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();restoreDraftPosition(id);renderDialogs();renderMessages();
+  show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();renderDialogs();renderMessages();restoreDraftPosition(id);
   if(keyboard)el("room-name").focus({preventScroll:true});
   try{await fetchHistory("open");}catch(e){handle(e);}
 }
 function back(restoreFocus=false){
-  composerComposing=false;browserBackPending=false;clearBrowserChatMarker();
+  draftRestoreGuard=null;composerComposing=false;browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraftPosition(peer);rememberReadingPosition(peer);}
   readingResume=null;readingResumeTask=null;
@@ -2956,6 +2957,17 @@ el("draft-undo-insert").addEventListener("click",undoDraftInsertion);
 el("write").addEventListener("input",e=>{if(e.isTrusted)draftInsertUndo=null;composerState();});
 // Some virtual keyboards dispatch the confirmation Enter without
 // isComposing/keyCode 229. Track the actual composition lifecycle too.
+// Older embedded Chromium may clear the unfocused textarea selection
+// after a chat-switch click. Repair only that deferred native change,
+// never focus the field or override a user's later edit/tap.
+document.addEventListener("selectionchange",e=>{
+  const g=draftRestoreGuard,f=el("write");
+  if(!g||e.target!==f)return;
+  draftRestoreGuard=null;
+  if(g.id!==peer||g.seq!==chatSeq||g.epoch!==sessionEpoch||f.value!==g.text||document.activeElement===f||el("privacy-cover").open)return;
+  if(f.selectionStart!==g.start||f.selectionEnd!==g.end||f.selectionDirection!==g.direction){f.setSelectionRange(g.start,g.end,g.direction);f.scrollTop=g.scroll;}
+},true);
+for(const type of ["focus","input"])el("write").addEventListener(type,()=>{draftRestoreGuard=null;});
 el("write").addEventListener("compositionstart",()=>{composerComposing=true;});
 el("write").addEventListener("compositionend",()=>{composerComposing=false;});
 el("write").addEventListener("blur",()=>{composerComposing=false;});
