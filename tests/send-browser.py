@@ -39,4 +39,27 @@ with sync_playwright() as p:
  state['fail']=False;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
  assert pg.locator('#write').input_value()=='' and pg.locator('#send').is_disabled()
  assert len(sends)==2 and sends[0][1]['request_id']==sends[1][1]['request_id'],sends
+ # Explicit retry of the old request works without replacing a newer draft.
+ pg.locator('#write').fill('Old message');state['fail']=True;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
+ old=sends[-1][1];pg.locator('#write').fill('Keep newer draft')
+ retry=pg.locator('#retry-pending-send');assert retry.is_visible() and 'Old message' in retry.inner_text()
+ assert len(sends)==3
+ open_chat(pg,'2');assert retry.is_hidden() and pg.locator('#write').input_value()=='second draft'
+ open_chat(pg,'1');assert retry.is_visible()
+ retry.click();pg.wait_for_function('()=>!busy');assert pg.locator('#write').input_value()=='Keep newer draft'
+ assert sends[-1][1]==old and len(sends)==4
+ state['fail']=False;retry.click();pg.wait_for_function('()=>!busy')
+ assert sends[-1][1]==old and len(sends)==5 and retry.is_hidden()
+ assert pg.locator('#write').input_value()=='Keep newer draft' and not pg.locator('#send').is_disabled()
+ assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
+ pg.locator('#send').click();pg.wait_for_function('()=>!busy')
+ assert len(sends)==6 and sends[-1][1]['text']=='Keep newer draft' and sends[-1][1]['request_id']!=old['request_id']
+ # Even if the user edits the new draft to identical text during an
+ # in-flight explicit retry, that independently typed draft is untouched.
+ pg.locator('#write').fill('Same later');state['fail']=True;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
+ pg.locator('#write').fill('Another draft')
+ pg.evaluate('''()=>{const original=window.fetch;window.fetch=(url,opts)=>String(url).endsWith('/api/dialogs/1/send')?new Promise(resolve=>{window.releaseRetry=()=>{window.fetch=original;resolve(new Response("{}",{headers:{"Content-Type":"application/json"}}));};}):original(url,opts);}''')
+ retry.click();pg.wait_for_function('()=>busy&&typeof releaseRetry==="function"')
+ pg.locator('#write').fill('Same later');pg.evaluate('()=>releaseRetry()');pg.wait_for_function('()=>!busy')
+ assert pg.locator('#write').input_value()=='Same later' and retry.is_hidden()
  assert not errors,errors;print(w,'newer drafts preserved across two chats; retry uses same request ID; empty send disabled');b.close()

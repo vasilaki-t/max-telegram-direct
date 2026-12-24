@@ -333,10 +333,18 @@ function clearOrRestoreDraft(){
   }else return;
   composerState();
 }
+function paintRetryPending(){
+  const button=el("retry-pending-send"),p=peer?pending.get(peer):undefined,text=el("write").value;
+  const visible=!!peer&&phase==="linked"&&p?.status==="failed"&&p.text!==text;
+  show("retry-pending-send",visible);
+  button.disabled=!visible||busy||navigator.onLine===false||Date.now()<blockedUntil||el("privacy-cover").open;
+  const chars=Array.from((p?.text||"").trim().replace(/\s+/g," "));
+  button.textContent=visible?"Повторить прежнее: «"+chars.slice(0,48).join("")+(chars.length>48?"…":"")+"»":"Повторить прежнее сообщение";
+}
 function composerState(){
   const text=el("write").value,p=peer?pending.get(peer):undefined,send=el("send");
   const status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
-  el("send-status").textContent=status;show("send-status",!!status);
+  el("send-status").textContent=status;show("send-status",!!status);paintRetryPending();
   send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096;
   el("emoji-open").disabled=!peer||phase!=="linked"||busy;
   el("composer-count").textContent=text.length+" / 4096";
@@ -1796,7 +1804,7 @@ function hideScreen(){
 }
 function showScreen(){
   const cover=el("privacy-cover");if(cover.open)cover.close();document.body.classList.remove("privacy-hidden");
-  if(!el("hide-screen").hidden)el("hide-screen").focus({preventScroll:true});else el("link").focus({preventScroll:true});
+  paintRetryPending();if(!el("hide-screen").hidden)el("hide-screen").focus({preventScroll:true});else el("link").focus({preventScroll:true});
 }
 function setChatTools(open){
   el("app").classList.toggle("tools-open",!!open);
@@ -1865,7 +1873,7 @@ function paintConnectionCheck(){
   button.setAttribute("aria-busy",String(visible&&bg));
 }
 function paintSync(){
-  paintConnectionCheck();paintHistoryState();
+  paintConnectionCheck();paintHistoryState();paintRetryPending();
   const linked=phase==="linked";
   show("sync-bar",linked);
   if(!linked)return;
@@ -2194,19 +2202,20 @@ el("write").addEventListener("keydown",e=>{
 });
 window.addEventListener("resize",fitViewport);
 window.visualViewport?.addEventListener("resize",fitViewport);
-el("composer").addEventListener("submit",async e=>{
-  e.preventDefault();if(!peer||busy||phase!=="linked")return;
-  const epoch=sessionEpoch,id=peer,text=el("write").value;
+async function sendComposerText(retry=false){
+  if(!peer||busy||phase!=="linked"||el("privacy-cover").open)return;
+  const epoch=sessionEpoch,id=peer,prior=pending.get(id);
+  if(retry&&(prior?.status!=="failed"||navigator.onLine===false||Date.now()<blockedUntil))return;
+  const text=retry?prior.text:el("write").value;
   if(!text.trim()||text.length>4096)return;
   busy=true;notice();
-  const prior=pending.get(id);
   const requestId=prior?.text===text?prior.key:crypto.randomUUID();
   pending.set(id,{text,key:requestId,status:"sending"});composerState();
   try{
     await api(route(id)+"/send","POST",{text,request_id:requestId});
     pending.delete(id);
-    if(drafts.get(id)===text)drafts.delete(id);
-    if(peer===id&&el("write").value===text)el("write").value="";
+    if(!retry&&drafts.get(id)===text)drafts.delete(id);
+    if(!retry&&peer===id&&el("write").value===text)el("write").value="";
     composerState();
     if(peer===id){
       try{await fetchHistory(historyWindow?"return":"latest");}catch(err){handle(err);}
@@ -2219,7 +2228,9 @@ el("composer").addEventListener("submit",async e=>{
   }finally{
     if(epoch===sessionEpoch){busy=false;composerState();}
   }
-});
+}
+el("composer").addEventListener("submit",e=>{e.preventDefault();void sendComposerText();});
+el("retry-pending-send").addEventListener("click",()=>{const b=el("retry-pending-send");if(!b.hidden&&!b.disabled)void sendComposerText(true);});
 el("chat-media").addEventListener("click",openMediaBrowser);
 el("media-browser-close").addEventListener("click",()=>closeMediaBrowser());
 el("media-browser").addEventListener("cancel",e=>{e.preventDefault();closeMediaBrowser();});

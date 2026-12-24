@@ -206,3 +206,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #day-load-older{width:100%;min-height:36px;margin-top:8px;font-size:.82rem}#day-load-status{display:block;font-size:.78rem;color:var(--dim);margin-top:4px}#day-load-status:empty{display:none}
 
 #message-results-select{width:100%;min-height:36px;margin-top:8px;font-size:.82rem}#message-results-list{max-height:49dvh}
+
+#retry-pending-send{grid-column:1/-1;justify-self:start;max-width:100%;min-height:32px;padding:4px 8px;font-size:.78rem;overflow-wrap:anywhere;text-align:start;color:var(--link)}
