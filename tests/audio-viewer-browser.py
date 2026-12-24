@@ -92,11 +92,24 @@ with sync_playwright() as p:
  pg.locator('#audio-close').click()
  assert pg.evaluate('()=>playbackPositions.size===1')
  pg.locator('#chat-media').click();pg.locator('[data-media-filter="audio"]').click()
+ pg.locator('#media-query').fill('long.wav')
  pg.locator('[data-catalog-action="audio"][data-catalog-id="3"]').click();pg.wait_for_function('()=>audioMid==="3"&&el("audio-player").readyState>=1')
- before=len(file_calls);pg.locator('#audio-back-catalog').click()
+ before=len(file_calls);assert pg.locator('#media-neighbors').is_hidden()
+ pg.locator('#audio-close').focus();pg.keyboard.press('Alt+ArrowDown');pg.keyboard.press('Alt+ArrowUp')
+ assert len(file_calls)==before and pg.evaluate('()=>audioMid')=='3'
+ pg.locator('#audio-back-catalog').click()
  assert pg.locator('#media-browser').is_visible() and pg.locator('[data-media-filter="audio"]').get_attribute('aria-pressed')=='true' and len(file_calls)==before
  assert pg.evaluate('()=>document.activeElement.dataset.catalogId')=='3'
+ assert pg.locator('#media-query').input_value()=='long.wav'
+ pg.locator('#media-query').fill('')
  pg.locator('[data-catalog-action="audio"][data-catalog-id="3"]').click();pg.wait_for_function('()=>audioMid==="3"&&el("audio-player").readyState>=1')
+ # Newest-first catalog order is 5,3,2,1; unlike the chronological
+ # timeline, Previous from 3 must open 5 (never the unrelated video).
+ assert pg.locator('#media-item-count').inner_text()=='2 из 4 в подборке'
+ before=len(file_calls);pg.locator('#media-prev-item').click();pg.wait_for_function('()=>audioMid==="5"&&el("audio-player").readyState>=1')
+ assert len(file_calls)==before+1 and file_calls[-1].endswith('/file/5') and pg.locator('#media-prev-item').is_disabled()
+ pg.locator('#media-next-item').click();pg.wait_for_function('()=>audioMid==="3"&&el("audio-player").readyState>=1')
+ assert len(file_calls)==before+2 and file_calls[-1].endswith('/file/3')
  pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click();assert pg.locator('#audio-back-catalog').is_hidden() and pg.evaluate('()=>audioCatalogReturn===null')
  pg.evaluate('()=>reset()');assert pg.evaluate('()=>playbackPositions.size===0&&mediaRates.audio===1&&mediaRates.video===1')
  assert not errors,errors;print(w,'explicit WAV playback, safe format guard, download unchanged and chat cleanup pass');b.close()
