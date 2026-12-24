@@ -351,31 +351,56 @@ function undoDraftInsertion(){
   draftInsertUndo=null;field.value=u.before;field.focus({preventScroll:true});field.setSelectionRange(u.start,u.end);composerState();
 }
 let pendingReview=null;
+function reviewPendingList(){
+  const current=peer?pending.get(peer):null;
+  return current?.status==="failed"?[current,...pendingOlder.get(peer)||[]]:[];
+}
 function closePendingReview(restore=true){
   pendingReview=null;const d=el("pending-review");if(d.open)d.close();
-  el("pending-review-text").textContent="";el("pending-review-retry").disabled=true;
+  el("pending-review-text").textContent="";el("pending-review-count").textContent="";el("pending-review-retry").disabled=true;
+  show("pending-review-nav",false);el("pending-review-prev").disabled=true;el("pending-review-next").disabled=true;
   if(restore&&peer&&!el("review-pending-send").hidden)el("review-pending-send").focus({preventScroll:true});
 }
 function validPendingReview(){
-  const r=pendingReview,p=peer?pending.get(peer):null;
-  return !!r&&r.id===peer&&r.seq===chatSeq&&r.epoch===sessionEpoch&&r.key===p?.key&&p.status==="failed"&&phase==="linked"&&!el("privacy-cover").open;
+  const r=pendingReview;
+  return !!r&&r.id===peer&&r.seq===chatSeq&&r.epoch===sessionEpoch&&reviewPendingList().some(x=>x.key===r.key)&&phase==="linked"&&!el("privacy-cover").open;
+}
+function paintPendingReview(){
+  if(!validPendingReview()){closePendingReview(false);return;}
+  const list=reviewPendingList(),i=list.findIndex(x=>x.key===pendingReview.key),value=list[i].text,body=el("pending-review-text");
+  if(body.textContent!==value){body.textContent=value;body.scrollTop=0;}
+  show("pending-review-nav",list.length>1);el("pending-review-count").textContent=(i+1)+" из "+list.length;
+  el("pending-review-prev").disabled=i===0;el("pending-review-next").disabled=i===list.length-1;
+  el("pending-review-retry").disabled=busy||navigator.onLine===false||Date.now()<blockedUntil;
+}
+function stepPendingReview(delta){
+  if(!el("pending-review").open||!validPendingReview())return;
+  const list=reviewPendingList(),i=list.findIndex(x=>x.key===pendingReview.key),next=list[i+delta];
+  if(next){pendingReview.key=next.key;paintPendingReview();}
 }
 function openPendingReview(){
   const p=peer?pending.get(peer):null;
   if(el("review-pending-send").hidden||el("review-pending-send").disabled||!p||p.status!=="failed"||phase!=="linked"||el("privacy-cover").open)return;
   pendingReview={id:peer,seq:chatSeq,epoch:sessionEpoch,key:p.key};
-  el("pending-review-text").textContent=p.text;el("pending-review").showModal();paintRetryPending();el("pending-review-close").focus();
+  el("pending-review").showModal();paintPendingReview();el("pending-review-close").focus();
 }
 function retryReviewedPending(){
-  if(!el("pending-review").open||!validPendingReview()||el("pending-review-retry").disabled)return;
+  if(!el("pending-review").open||!validPendingReview()||el("pending-review-retry").disabled||busy||navigator.onLine===false||Date.now()<blockedUntil)return;
+  const current=pending.get(peer);
+  if(current.key!==pendingReview.key){
+    const list=pendingOlder.get(peer),i=list?.findIndex(x=>x.key===pendingReview.key)??-1;
+    if(i<0)return;const chosen=list[i];list[i]=current;pending.set(peer,chosen);
+  }
   closePendingReview(false);void sendComposerText(true);
 }
 function paintRetryPending(){
   const button=el("retry-pending-send"),p=peer?pending.get(peer):undefined,text=el("write").value;
   const visible=!!peer&&phase==="linked"&&p?.status==="failed"&&p.text!==text;
-  show("retry-pending-send",visible);show("review-pending-send",visible);
-  el("review-pending-send").disabled=!visible||busy||el("privacy-cover").open;
-  if(el("pending-review").open){if(!validPendingReview())closePendingReview(false);else el("pending-review-retry").disabled=busy||navigator.onLine===false||Date.now()<blockedUntil;}
+  const reviewVisible=visible||!!peer&&phase==="linked"&&p?.status==="failed"&&pendingOlderCount(peer)>0;
+  show("retry-pending-send",visible);show("review-pending-send",reviewVisible);
+  el("review-pending-send").disabled=!reviewVisible||busy||el("privacy-cover").open;
+  el("review-pending-send").textContent=reviewVisible&&pendingOlderCount(peer)?"Неподтверждённые ("+(1+pendingOlderCount(peer))+")":"Посмотреть прежний текст";
+  if(el("pending-review").open)paintPendingReview();
   button.disabled=!visible||busy||navigator.onLine===false||Date.now()<blockedUntil||el("privacy-cover").open;
   const chars=Array.from((p?.text||"").trim().replace(/\s+/g," "));
   button.textContent=visible?"Повторить прежнее: «"+chars.slice(0,48).join("")+(chars.length>48?"…":"")+"»":"Повторить прежнее сообщение";
@@ -2562,6 +2587,8 @@ el("composer").addEventListener("submit",e=>{e.preventDefault();void sendCompose
 el("review-pending-send").addEventListener("click",openPendingReview);
 el("pending-review-close").addEventListener("click",()=>closePendingReview());
 el("pending-review-retry").addEventListener("click",retryReviewedPending);
+el("pending-review-prev").addEventListener("click",()=>stepPendingReview(-1));
+el("pending-review-next").addEventListener("click",()=>stepPendingReview(1));
 el("pending-review").addEventListener("cancel",e=>{e.preventDefault();closePendingReview();});
 el("pending-review").addEventListener("click",e=>{if(e.target===el("pending-review"))closePendingReview();});
 el("retry-pending-send").addEventListener("click",()=>{const b=el("retry-pending-send");if(!b.hidden&&!b.disabled)void sendComposerText(true);});

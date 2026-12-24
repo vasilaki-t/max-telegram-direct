@@ -85,8 +85,14 @@ with sync_playwright() as p:
  assert queued['request_id']!=new['request_id'] and 'Ещё неподтверждённых: 1' in pg.locator('#send-status').inner_text()
  pg.locator('#write').fill('Successful newer');state['fail']=False;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
  assert pg.locator('#write').input_value()=='' and 'Queued old' in retry.inner_text()
- retry.click();pg.wait_for_function('()=>!busy');assert sends[-1][1]==queued and 'Queued new' in retry.inner_text()
- retry.click();pg.wait_for_function('()=>!busy');assert sends[-1][1]==new and retry.is_hidden()
+ pg.locator('#write').fill('Current draft');before=len(sends);review.click()
+ assert pg.locator('#pending-review-count').inner_text()=='1 из 2' and pg.locator('#pending-review-text').text_content()=='Queued old'
+ pg.locator('#pending-review-next').click();assert pg.locator('#pending-review-count').inner_text()=='2 из 2' and pg.locator('#pending-review-text').text_content()=='Queued new'
+ pg.locator('#pending-review-prev').click();assert pg.locator('#pending-review-text').text_content()=='Queued old'
+ pg.locator('#pending-review-next').click();assert len(sends)==before
+ pg.locator('#pending-review-retry').click();pg.wait_for_function('()=>!busy')
+ assert sends[-1][1]==new and 'Queued old' in retry.inner_text() and pg.locator('#write').input_value()=='Current draft'
+ retry.click();pg.wait_for_function('()=>!busy');assert sends[-1][1]==queued and retry.is_hidden() and pg.locator('#write').input_value()=='Current draft'
  assert pg.evaluate('()=>!pendingOlder.size && !pending.size')
  state['fail']=True
  for i in range(8):

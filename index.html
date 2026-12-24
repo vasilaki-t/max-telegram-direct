@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.d9c091a92b839519.css"><script defer src="./assets/app.7f6bd38444e0d587.js"></script>
+<link rel="stylesheet" href="./assets/app.801e37f2fcf6f02e.css"><script defer src="./assets/app.51b9a4a2f0274db4.js"></script>
 </head>
 <body>
 <div id="app">
@@ -88,7 +88,7 @@
 <dialog id="pending-review" aria-labelledby="pending-review-title">
   <div class="photo-viewer-bar"><strong id="pending-review-title">Неподтверждённое сообщение</strong><button id="pending-review-close" class="quiet" type="button" aria-label="Закрыть просмотр прежнего сообщения">×</button></div>
   <p>Сервер мог уже принять сообщение. Повтор использует прежний запрос, ваш новый черновик останется без изменений.</p>
-  <pre id="pending-review-text" tabindex="0"></pre><button id="pending-review-retry" class="quiet" type="button">Повторить это сообщение</button>
+  <div id="pending-review-nav" aria-label="Неподтверждённые запросы" hidden><button id="pending-review-prev" type="button" class="quiet" aria-label="Предыдущее неподтверждённое сообщение" disabled>←</button><small id="pending-review-count" role="status"></small><button id="pending-review-next" type="button" class="quiet" aria-label="Следующее неподтверждённое сообщение" disabled>→</button></div><pre id="pending-review-text" tabindex="0"></pre><button id="pending-review-retry" class="quiet" type="button">Повторить это сообщение</button>
 </dialog>
 <dialog id="message-bookmarks" aria-labelledby="message-bookmarks-title">
   <div class="photo-viewer-bar"><strong id="message-bookmarks-title">Локальные закладки</strong><button id="bookmarks-close" type="button" class="quiet" aria-label="Закрыть закладки">×</button></div>

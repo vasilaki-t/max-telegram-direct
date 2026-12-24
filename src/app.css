@@ -249,3 +249,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #review-pending-send{grid-column:1/-1;justify-self:start;min-height:36px;font-size:.8rem;color:var(--link)}#pending-review{width:min(480px,calc(100% - 20px));max-height:85dvh;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--paper);color:var(--text)}#pending-review::backdrop{background:#0008}#pending-review p{font-size:.82rem;color:var(--dim)}#pending-review-text{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:48dvh;padding:10px;background:var(--bubble);border:1px solid var(--line);border-radius:8px}#pending-review-retry{width:100%;min-height:44px}
 
 .viewer-jump-message{width:100%;min-height:34px;margin-top:6px;font-size:.82rem;color:var(--link)}#photo-stage{--photo-height:max(90px,min(60dvh,650px,calc(94dvh - 162px)))}#photo-viewer:has(#photo-viewer-file:not([hidden])) #photo-stage{--photo-height:max(90px,min(56dvh,650px,calc(94dvh - 204px)))}
+
+#pending-review-nav:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:6px}#pending-review-nav button{min-width:44px;min-height:40px}
