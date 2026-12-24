@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-older_calls=[];fail_page=[True]
+older_calls=[];fail_page=[True];long_history=[False]
 def msg(i,at):return {'id':i,'text':f'Message {i}','out':False,'at':at}
 def mock(route):
  u=urlparse(route.request.url);path=u.path
@@ -16,6 +16,14 @@ def mock(route):
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  values={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test','preview':'Text','unread':2}]},'/api/telegram/notifications':{'available':False,'enabled':False}}
  if path.endswith('/history'):
+  if long_history[0]:
+   # Match the gateway's paged history contract; later poll responses
+   # must describe this same fixture rather than replacing injected rows.
+   before=int(u.query.split('=',1)[1]) if u.query else 91
+   start=max(1,before-30)
+   data={'messages':[{'id':i,'text':"Длинное сообщение "+str(i-1)+" lorem ipsum "*10,'out':False,'sender':"2",'sender_name':"",'at':f"2026-12-{20+(i-1)//30}T10:00:00Z"} for i in range(start,before)],'older':start>1}
+   if u.query:older_calls.append(u.query)
+   return route.fulfill(status=200,body=json.dumps(data),headers=headers,content_type='application/json')
   if u.query:
    older_calls.append(u.query)
    if fail_page[0]:return route.fulfill(status=503,body='{"detail":"temporary"}',headers=headers,content_type='application/json')
@@ -55,8 +63,10 @@ with sync_playwright() as p:
  pg.locator('#show-screen').click()
  pg.locator('[data-day-jump="2026-12-22"]').click();pg.evaluate('()=>back()');assert pg.locator('#day-picker').is_hidden()
  # A long real rendered history displays the date of the first visible message.
- pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="6"]').wait_for()
- pg.evaluate('''()=>{rows=Array.from({length:90},(_,i)=>({id:i+1,text:"Длинное сообщение "+i+" lorem ipsum ".repeat(10),out:false,sender:"2",sender_name:"",at:"2026-12-"+(20+Math.floor(i/30))+"T10:00:00Z",media:null}));renderMessages({forceBottom:true});}''')
+ long_history[0]=True
+ pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="90"]').wait_for()
+ pg.evaluate('async()=>{await fetchHistory("older");await fetchHistory("older")}')
+ assert older_calls[-2:]==['before=61','before=31'] and pg.locator('[data-message-id]').count()==90
  for mid,day in [(10,'2026-12-20'),(40,'2026-12-21'),(70,'2026-12-22')]:
   pg.evaluate('(mid)=>{const rail=document.querySelector("#timeline"),n=document.querySelector("[data-message-id=\\""+mid+"\\"]");rail.scrollTop+=n.getBoundingClientRect().top-rail.getBoundingClientRect().top+10;}',mid)
   pg.wait_for_function('(day)=>!document.querySelector("#scroll-date").hidden&&document.querySelector("#scroll-date-button").dataset.dateKey===day',arg=day)
@@ -67,7 +77,8 @@ with sync_playwright() as p:
   pg.locator('#scroll-date-button').click();assert pg.locator('#day-picker').is_visible()
   assert pg.evaluate('()=>document.activeElement.dataset.pickDay')==day
   pg.keyboard.press('Escape');assert pg.locator('#day-picker').is_hidden()
-  assert pg.locator('#timeline').evaluate('(n)=>n.scrollHeight')==before
+  pg.evaluate('()=>fetchHistory("latest")')
+  assert pg.locator('#timeline').evaluate('(n)=>n.scrollHeight')==before and pg.locator('[data-message-id]').count()==90
  pg.evaluate('()=>back()');assert pg.locator('#scroll-date').get_attribute('hidden') is not None
  assert not errors,errors
  print(w,'local date grouping, older pages, invalid date and midnight update pass');b.close()
