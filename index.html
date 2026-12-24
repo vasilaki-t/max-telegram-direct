@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.636b2e273cc46d4d.css"><script defer src="./assets/app.cd255ad75a6496db.js"></script>
+<link rel="stylesheet" href="./assets/app.77fefa71706713c7.css"><script defer src="./assets/app.1cb571816fd87f99.js"></script>
 </head>
 <body>
 <div id="app">
@@ -125,8 +125,8 @@
   <ul id="media-list" aria-label="Вложения; стрелки вверх и вниз, Home и End"></ul><button id="media-load-older" class="quiet" type="button" hidden>Загрузить предыдущие сообщения</button><small id="media-load-status" role="status"></small>
 </dialog>
 <dialog id="photo-viewer" aria-labelledby="photo-viewer-title">
-  <div class="photo-viewer-bar"><strong id="photo-viewer-title">Фото</strong><button id="photo-zoom" type="button" class="quiet" aria-pressed="false" aria-label="Увеличить превью вдвое">2×</button><button id="photo-save-preview" type="button" class="quiet" aria-label="Скачать загруженное превью JPEG" title="Скачать превью JPEG">↓</button><button id="photo-viewer-close" type="button" class="quiet" aria-label="Закрыть фото">×</button></div>
-  <div id="photo-stage" tabindex="0" aria-label="Превью фото: двойное касание или двойной щелчок для масштаба, свайп для смены фото, прокрутка при увеличении"><img id="photo-viewer-image" alt="Просмотр фото из Telegram"></div>
+  <div class="photo-viewer-bar"><strong id="photo-viewer-title">Фото</strong><button id="photo-zoom" type="button" class="quiet" aria-pressed="false" aria-label="Увеличить превью вдвое">2×</button><button id="photo-rotate" type="button" class="quiet" aria-label="Повернуть превью на 90°">↻</button><button id="photo-save-preview" type="button" class="quiet" aria-label="Скачать загруженное превью JPEG" title="Скачать превью JPEG">↓</button><button id="photo-viewer-close" type="button" class="quiet" aria-label="Закрыть фото">×</button></div>
+  <div id="photo-stage" tabindex="0" aria-label="Превью фото: двойное касание или двойной щелчок для масштаба, свайп для смены фото, прокрутка при увеличении"><div id="photo-canvas"><img id="photo-viewer-image" alt="Просмотр фото из Telegram"></div></div>
   <div class="photo-viewer-bar"><button id="photo-viewer-prev" type="button" class="quiet" aria-label="Предыдущее фото">←</button><small id="photo-viewer-count" role="status"></small><button id="photo-viewer-next" type="button" class="quiet" aria-label="Следующее фото">→</button></div>
 </dialog>
 <dialog id="audio-viewer" aria-labelledby="audio-viewer-title">

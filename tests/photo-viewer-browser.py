@@ -40,6 +40,19 @@ with sync_playwright() as p:
  pg.wait_for_function('()=>document.querySelector("#photo-viewer-image").naturalWidth===40')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  assert pg.locator('#photo-viewer-prev').is_disabled()
+ rotate=pg.locator('#photo-rotate')
+ def rotation_is(deg):
+  return pg.evaluate('(deg)=>photoRotation===deg&&el("photo-canvas").classList.contains("quarter-turn")===(deg%180!==0)',deg)
+ rotate.click();assert rotation_is(90)
+ assert pg.evaluate('()=>{const c=el("photo-canvas").getBoundingClientRect(),i=el("photo-viewer-image").getBoundingClientRect();return Math.abs(c.width-i.width)<2&&Math.abs(c.height-i.height)<2;}')
+ pg.locator('#photo-zoom').click();assert rotation_is(90)
+ assert pg.evaluate('()=>el("photo-stage").scrollWidth>el("photo-stage").clientWidth')
+ pg.locator('#photo-zoom').click();assert rotation_is(90)
+ rotate.click();assert rotation_is(180)
+ rotate.click();assert rotation_is(270)
+ rotate.click();assert rotation_is(0)
+ assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
+
  before=len([r for r in requests if '/photo/' in r[1] or '/file/' in r[1]])
  with pg.expect_download() as dl:pg.locator('#photo-save-preview').click()
  assert dl.value.suggested_filename=='telegram-preview.jpg' and dl.value.path().read_bytes()==jpeg
@@ -85,10 +98,10 @@ with sync_playwright() as p:
  pg.locator('#photo-stage').focus();pg.keyboard.press('ArrowRight')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  pg.locator('#photo-zoom').click();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false'
- pg.locator('#photo-zoom').click()
+ pg.locator('#photo-zoom').click();rotate.click();assert rotation_is(90)
  pg.locator('#photo-viewer-next').click()
  assert pg.locator('#photo-viewer-count').inner_text().startswith('2 из 2')
- assert pg.locator('#photo-viewer-next').is_disabled() and pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false'
+ assert pg.locator('#photo-viewer-next').is_disabled() and pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false' and rotation_is(0)
  pg.keyboard.press('ArrowLeft')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
  pg.keyboard.press('Escape');assert pg.locator('#photo-viewer').is_hidden()

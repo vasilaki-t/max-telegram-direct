@@ -20,7 +20,7 @@ let lastSync=0,syncProblem=false,syncManual=false;
 const playbackPositions=new Map();let playbackResume=null;
 let textBlob=null,textFilename="";
 let mediaOriginal=null,mediaFilename="";
-let photoSwipe=null,photoTap=null,photoTouchZoomAt=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
+let photoSwipe=null,photoTap=null,photoTouchZoomAt=0,photoRotation=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
 const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
@@ -518,6 +518,17 @@ function availablePhotos(){
     return {key,url:pictureCache.get(key)};
   }).filter(p=>!!p.url);
 }
+function setPhotoRotation(degrees){
+  photoRotation=((degrees%360)+360)%360;photoSwipe=null;photoTap=null;
+  const stage=el("photo-stage"),canvas=el("photo-canvas"),button=el("photo-rotate");
+  canvas.classList.toggle("quarter-turn",photoRotation%180!==0);
+  canvas.style.setProperty("--photo-rotation",photoRotation+"deg");
+  button.setAttribute("aria-label","Повернуть превью на 90° · сейчас "+photoRotation+"°");
+  button.title="Поворот превью · "+photoRotation+"°";
+  if(stage.classList.contains("zoomed")){
+    stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2;stage.scrollTop=(stage.scrollHeight-stage.clientHeight)/2;
+  }
+}
 function setPhotoZoom(zoom,point=null){
   photoSwipe=null;photoTap=null;
   const stage=el("photo-stage"),button=el("photo-zoom");
@@ -532,7 +543,7 @@ function paintPhotoViewer(){
   const photos=availablePhotos(),i=photos.findIndex(p=>p.key===viewerKey);
   if(i<0){closePhotoViewer(false);return;}
   const img=el("photo-viewer-image");
-  if(img.getAttribute("src")!==photos[i].url){setPhotoZoom(false);img.src=photos[i].url;}
+  if(img.getAttribute("src")!==photos[i].url){setPhotoZoom(false);setPhotoRotation(0);img.src=photos[i].url;}
   el("photo-viewer-count").textContent=(i+1)+" из "+photos.length+" загруженных фото";
   el("photo-viewer-prev").disabled=i===0;
   el("photo-viewer-next").disabled=i===photos.length-1;
@@ -778,7 +789,7 @@ async function boundedFile(response,task){
 function closePhotoViewer(restoreFocus=true){
   const key=viewerKey;viewerKey=null;photoSwipe=null;
   const dialog=el("photo-viewer");if(dialog.open)dialog.close();
-  el("photo-viewer-image").removeAttribute("src");setPhotoZoom(false);
+  el("photo-viewer-image").removeAttribute("src");setPhotoZoom(false);setPhotoRotation(0);
   if(restoreFocus&&key)Array.from(el("messages").querySelectorAll(".photo-preview")).find(b=>b.dataset.pictureKey===key)?.focus({preventScroll:true});
 }
 function rememberDraft(id,text){
@@ -2306,6 +2317,7 @@ el("photo-stage").addEventListener("dblclick",e=>{
 el("photo-save-preview").addEventListener("click",savePhotoPreview);
 el("photo-viewer-close").addEventListener("click",()=>closePhotoViewer());
 el("photo-zoom").addEventListener("click",()=>setPhotoZoom(!el("photo-stage").classList.contains("zoomed")));
+el("photo-rotate").addEventListener("click",()=>{if(viewerKey&&el("photo-viewer").open&&!el("privacy-cover").open)setPhotoRotation(photoRotation+90);});
 el("photo-viewer-prev").addEventListener("click",()=>stepPhotoViewer(-1));
 el("photo-viewer-next").addEventListener("click",()=>stepPhotoViewer(1));
 el("photo-viewer").addEventListener("cancel",e=>{e.preventDefault();closePhotoViewer();});

@@ -212,3 +212,10 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #dialogs .pending-indicator{color:var(--link);font-weight:650}#dialog-filters [data-filter="failed"]{flex:1 1 auto}
 
 #photo-stage.zoomed{touch-action:pan-x pan-y pinch-zoom}
+
+/* Rotate the preview within its own sized canvas; the cached JPEG stays intact. */
+#photo-canvas{--canvas-height:var(--photo-height);--photo-rotation:0deg;position:relative;width:100%;height:var(--canvas-height);container-type:inline-size;overflow:hidden}
+#photo-stage.zoomed #photo-canvas{--canvas-height:calc(2 * var(--photo-height));width:200%}
+#photo-stage #photo-viewer-image,#photo-stage.zoomed #photo-viewer-image{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(var(--photo-rotation))}
+#photo-stage #photo-canvas.quarter-turn #photo-viewer-image{width:var(--canvas-height);height:100cqw}
+#photo-rotate{min-width:40px}
