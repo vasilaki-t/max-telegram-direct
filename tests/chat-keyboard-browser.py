@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
+history_calls=[]
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -13,6 +14,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':t,'preview':'Test','unread':2 if i in (1,3) else 0} for i,t in enumerate(['Alpha','Beta','Gamma','Delta'],1)]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path.endswith('/history'):history_calls.append(path)
  if path=='/api/dialogs/4/history':vals[path]={'messages':[{'id':1,'text':'First'},{'id':2,'text':'','media':{'label':'No preview','download':False}},{'id':3,'text':'Third'},{'id':4,'text':'Fourth'}],'older':False}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
@@ -37,6 +39,16 @@ with sync_playwright() as p:
  search.press('ArrowUp');assert pg.evaluate('()=>document.activeElement.dataset.peer')=='4'
  pg.locator('[data-peer="4"]').press('Enter');pg.wait_for_function('()=>peer==="4"')
  pg.locator('#write').fill('private draft')
+ # Search from chat info works even when the chat list is visually hidden.
+ pg.locator('#room-name').click();before=len(history_calls)
+ pg.locator('#chat-info-global-search').click()
+ assert pg.locator('#global-message-search').is_visible() and pg.locator('#chat-info').is_hidden()
+ assert pg.locator('#global-message-query').input_value()=='' and len(history_calls)==before
+ pg.locator('#global-message-query').fill('Third');pg.locator('#global-message-run').click()
+ pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов:")')
+ assert pg.locator('[data-global-result="4:3"]').is_visible()
+ pg.locator('#global-message-close').click()
+ assert pg.evaluate('()=>peer==="4"&&document.activeElement.id==="room-name"') and pg.locator('#write').input_value()=='private draft'
  pg.keyboard.press('Control+Shift+F');assert pg.locator('#message-search').is_visible() and pg.evaluate('()=>document.activeElement.id')=='message-query'
  pg.keyboard.press('Escape');assert pg.locator('#message-search').is_hidden()
  pg.keyboard.press('Control+k');pg.wait_for_function('()=>document.activeElement.id==="search"')

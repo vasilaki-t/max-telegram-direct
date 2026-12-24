@@ -1028,7 +1028,10 @@ function closeGlobalMessageSearch(restore=true){
   const s=globalMessageSession;globalMessageSession=null;s?.controller?.abort();
   if(el("global-message-search").open)el("global-message-search").close();
   el("global-message-query").value="";el("global-message-scope").value="recent";el("global-message-scope-count").textContent="";el("global-message-results").replaceChildren();el("global-message-status").textContent="";el("global-message-run").disabled=true;el("global-message-run").textContent="Найти";
-  if(restore&&phase==="linked"&&el("global-message-open").getClientRects().length)el("global-message-open").focus({preventScroll:true});
+  if(restore&&phase==="linked"){
+    const target=s?.fromChat&&peer===s.fromChat?el("room-name"):el("global-message-open");
+    if(target.getClientRects().length)target.focus({preventScroll:true});
+  }
 }
 function globalSearchTargets(){
   const mode=el("global-message-scope").value;
@@ -1052,10 +1055,10 @@ function paintGlobalMessageSearch(){
   for(const x of s.results){const li=node("li"),btn=node("button",undefined,"quiet");btn.type="button";btn.dataset.globalResult=x.peer+":"+x.id;btn.append(node("strong",x.title),node("small",[x.author,x.date].filter(Boolean).join(" · ")),renderResultSnippet(x));li.append(btn);root.append(li);}
   if(focus)([...root.querySelectorAll("[data-global-result]")].find(x=>x.dataset.globalResult===focus)||b).focus({preventScroll:true});
 }
-function openGlobalMessageSearch(){
+function openGlobalMessageSearch(fromChat=false){
   if(phase!=="linked"||!dialogs.length||el("privacy-cover").open||el("global-message-search").open)return;
-  closeRecentSearches();globalMessageSession={epoch:sessionEpoch,running:false,controller:null,results:[],status:""};
-  el("global-message-query").value=el("search").value.slice(0,120);el("global-message-search").showModal();paintGlobalMessageSearch();el("global-message-query").focus();
+  closeRecentSearches();globalMessageSession={epoch:sessionEpoch,fromChat:fromChat===true?peer:"",running:false,controller:null,results:[],status:""};
+  el("global-message-query").value=fromChat===true?"":el("search").value.slice(0,120);el("global-message-search").showModal();paintGlobalMessageSearch();el("global-message-query").focus();
 }
 function stopGlobalMessageSearch(clear=false){
   const s=globalMessageSession;if(!s)return;
@@ -2815,6 +2818,7 @@ el("chat-info-reveal").addEventListener("click",revealChatInList);
 el("chat-info").addEventListener("cancel",e=>{e.preventDefault();closeChatInfo();});
 el("chat-info").addEventListener("click",e=>{if(e.target===el("chat-info"))closeChatInfo();});
 el("chat-info-search").addEventListener("click",()=>{closeChatInfo(false);openMessageSearch();});
+el("chat-info-global-search").addEventListener("click",()=>{if(!el("chat-info").open||chatInfoPeer!==peer||el("privacy-cover").open)return;closeChatInfo(false);openGlobalMessageSearch(true);});
 el("chat-info-media").addEventListener("click",()=>{closeChatInfo(false);openMediaBrowser();});
 el("chat-info-stats").addEventListener("click",e=>{
   const button=e.target.closest("[data-chat-media-kind]");
