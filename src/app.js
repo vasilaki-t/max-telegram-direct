@@ -8,7 +8,7 @@ let browserNotifyEnabled=false,browserNotifyBusy=false,browserUnreadBaseline=nul
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let composerComposing=false,loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null,draftInsertUndo=null;
+let readingResume=null,readingResumeTask=null,composerComposing=false,loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null,draftInsertUndo=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -1275,7 +1275,7 @@ function updateJump(){
   const showLater=!!peer&&historyWindow&&historyForward.length>0;
   const previous=returnJumpTarget(),showReturn=!!previous&&Math.abs(previous.getBoundingClientRect().top-rail.getBoundingClientRect().top-returnJump.offset)>22;
   if(previous&&!showReturn)returnJump=null;
-  show("jump-return",showReturn);show("history-nav",showJump||showLater||showReturn);show("history-later",showLater);show("jump-latest",showJump);
+  show("jump-return",showReturn);const showResume=paintReadingResume();show("history-nav",showJump||showLater||showReturn||showResume);show("history-later",showLater);show("jump-latest",showJump);
   el("history-later").disabled=loadingLater||returningLatest;
   updateScrollDate();
   b.disabled=returningLatest||loadingLater;b.textContent=returningLatest?"Загружаем последние сообщения…":!historyWindow&&unreadWhileBrowsing?"↓ Новые сообщения: "+unreadWhileBrowsing:"↓ К последним сообщениям";
@@ -1286,6 +1286,7 @@ function toLoadedStart(){
   rail.scrollTop=0;rail.focus({preventScroll:true});updateJump();
 }
 async function toLatest(){
+  if(readingResume?.peer===peer){readingResume=null;readingPositions.delete(peer);updateJump();}
   stopSearchScan();
   if(historyWindow){
     if(returningLatest)return;
@@ -1299,7 +1300,7 @@ function rememberReadingPosition(id){
   if(!id)return;
   const rail=el("timeline");
   if(!rail.clientHeight||historyState!=="ready")return;
-  if(nearLatest()){readingPositions.delete(id);return;}
+  if(nearLatest()){if(readingResume?.peer!==id)readingPositions.delete(id);return;}
   const top=rail.getBoundingClientRect().top;
   const first=[...el("messages").querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>top);
   if(!first)return;
@@ -1319,9 +1320,41 @@ function anchorOffsetFor(node,offset){return Math.max(offset,10-node.getBounding
 function restoreReadingPosition(id){
   const saved=readingPositions.get(id);if(!saved)return;
   const anchor=readingAnchor(saved.mid);
-  if(!anchor){readingPositions.delete(id);return;}
+  if(!anchor){
+    if(older&&rows.length&&Number(saved.mid)<rows[0].id){readingResume={peer:id,epoch:sessionEpoch,seq:chatSeq,saved};updateJump();}
+    else readingPositions.delete(id);
+    return;
+  }
   const rail=el("timeline");rail.scrollTop+=anchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-anchorOffsetFor(anchor,saved.offset);
   updateJump();
+}
+function readingResumeCurrent(r){
+  return !!r&&readingResume===r&&r.peer===peer&&r.epoch===sessionEpoch&&r.seq===chatSeq&&phase==="linked";
+}
+function paintReadingResume(){
+  const r=readingResume,b=el("resume-reading"),loading=readingResumeTask?.resume===r&&!!r;
+  const loaded=readingResumeCurrent(r)&&!!readingAnchor(r.saved.mid);
+  const available=readingResumeCurrent(r)&&(loaded||older&&rows.length>0&&Number(r.saved.mid)<rows[0].id);
+  show("resume-reading",!!available||loading);show("resume-reading-dismiss",!!available&&!loading);
+  b.disabled=!available||loading||el("privacy-cover").open||returningLatest||loadingLater||!!searchScan||bookmarkPage?.session.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||unreadLoad?.seq===chatSeq||!loaded&&(el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil);
+  b.textContent=loading?"Ищем прежнее место…":loaded?"Продолжить чтение":"Продолжить чтение · раньше";b.setAttribute("aria-busy",String(loading));
+  return !!available||loading;
+}
+async function resumeReadingEarlier(){
+  const r=readingResume,b=el("resume-reading");paintReadingResume();
+  if(!readingResumeCurrent(r)||b.hidden||b.disabled||el("privacy-cover").open)return;
+  const task={resume:r,cover:privacyEpoch};readingResumeTask=task;updateJump();
+  try{
+    if(!readingAnchor(r.saved.mid))await fetchHistory("older");
+    if(!readingResumeCurrent(r)||task.cover!==privacyEpoch||el("privacy-cover").open)return;
+    const target=readingAnchor(r.saved.mid);
+    if(target){
+      readingResume=null;rememberJumpOrigin();const rail=el("timeline");
+      rail.scrollTop+=target.getBoundingClientRect().top-rail.getBoundingClientRect().top-anchorOffsetFor(target,r.saved.offset);
+      if(!document.activeElement?.closest("input,textarea,select,[contenteditable]"))rail.focus({preventScroll:true});
+    }else if(!older||Number(r.saved.mid)>=rows[0]?.id){readingResume=null;readingPositions.delete(peer);notice("Прежнее сообщение вне доступной истории.");}
+  }catch(e){if(readingResumeCurrent(r)&&task.cover===privacyEpoch&&!el("privacy-cover").open)handle(e);}
+  finally{if(readingResumeTask===task){readingResumeTask=null;updateJump();}}
 }
 function messageText(text){
   const box=node("div",undefined,"message-text");
@@ -1381,7 +1414,7 @@ async function loadUnreadEarlier(){
   finally{if(unreadLoad===task){unreadLoad=null;paintUnreadMore();}}
 }
 function paintHistoryState(){
-  paintUnreadMore();paintMediaMore();paintDayMore();paintBookmarkMore();
+  paintReadingResume();paintUnreadMore();paintMediaMore();paintDayMore();paintBookmarkMore();
   const offline=navigator.onLine===false,waiting=Date.now()<blockedUntil;
   const label=!peer?"Откройте диалог, чтобы увидеть историю.":historyState==="loading"?"Загружаем историю…":historyState==="error"?(offline?"Нет сети. История не загружена.":waiting?"Сервер просит подождать.":"Не удалось загрузить историю."):"Нет сообщений";
   el("blank").textContent=label;show("blank",!rows.length);
@@ -2499,6 +2532,7 @@ async function select(id,keyboard=false){
   composerComposing=false;
   if(!peer)rememberHiddenDialogAnchor();
   if(peer){rememberDraftPosition(peer);rememberReadingPosition(peer);}
+  readingResume=null;readingResumeTask=null;
   el("copy-status").textContent="";resetSelection();closeGlobalMessageSearch(false);closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
   pushBrowserChatMarker();paintRoomIdentity(d);el("write").value=drafts.get(id)||"";
   show("find-message",true);show("chat-media",true);show("select-messages",true);show("composer",true);compactChat(true);el("workspace").classList.add("show-chat");composerState();restoreDraftPosition(id);renderDialogs();renderMessages();
@@ -2509,6 +2543,7 @@ function back(restoreFocus=false){
   composerComposing=false;browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraftPosition(peer);rememberReadingPosition(peer);}
+  readingResume=null;readingResumeTask=null;
   el("copy-status").textContent="";resetSelection();closeGlobalMessageSearch(false);closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
   el("workspace").classList.remove("show-chat");paintRoomIdentity(null);show("composer",false);composerState();renderMessages();renderDialogs();restoreHiddenDialogAnchor();
   const reveal=revealDialogOnBack;revealDialogOnBack=null;
@@ -2806,6 +2841,8 @@ el("chat-tools").addEventListener("click",()=>setChatTools(!el("app").classList.
 el("banner-close").addEventListener("click",()=>notice());
 el("jump-latest").addEventListener("click",toLatest);
 el("jump-return").addEventListener("click",returnToJumpOrigin);
+el("resume-reading").addEventListener("click",()=>void resumeReadingEarlier());
+el("resume-reading-dismiss").addEventListener("click",()=>{if(readingResumeCurrent(readingResume)&&!readingResumeTask&&!el("privacy-cover").open){readingPositions.delete(peer);readingResume=null;updateJump();el("timeline").focus({preventScroll:true});}});
 el("history-later").addEventListener("click",async()=>{
   if(!historyWindow||!historyForward.length||loadingLater||returningLatest)return;
   stopSearchScan();const seq=chatSeq;loadingLater=true;updateJump();notice();
