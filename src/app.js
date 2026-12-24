@@ -2417,11 +2417,19 @@ function insertEmoji(value){
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
   privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
+  // Browser-native text selection is separate from our message selection
+  // mode. Dismiss it and any pending touch menu before masking the screen.
+  getSelection()?.removeAllRanges();cancelMessagePress();
   draftClearUndo=null;draftInsertUndo=null;paintDraftClear();paintDraftInsertUndo();closeGlobalMessageSearch(false);closePendingReview(false);closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");else if(downloadRetry||!el("download-details").hidden){downloadRetry=null;downloadNotice("");}
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
 }
+// Prevent native Copy/Cut from exposing a stale selected fragment while
+// the privacy cover is active; do not modify the clipboard itself.
+for(const type of ["copy","cut"])document.addEventListener(type,e=>{
+  if(el("privacy-cover").open)e.preventDefault();
+},true);
 function showScreen(){
   const cover=el("privacy-cover");if(cover.open)cover.close();document.body.classList.remove("privacy-hidden");
   paintRetryPending();if(!el("hide-screen").hidden)el("hide-screen").focus({preventScroll:true});else el("link").focus({preventScroll:true});

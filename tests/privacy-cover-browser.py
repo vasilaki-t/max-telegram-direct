@@ -31,6 +31,16 @@ with sync_playwright() as p:
  pg.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));}""")
  assert pg.locator('#privacy-cover').is_hidden()
  pg.evaluate("""()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));}""")
+ # A browser-native range is distinct from app multi-select; its text
+ # must not remain selected when masking the chat.
+ pg.evaluate("""()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('[data-message-id="4"] .message-text'));getSelection().removeAllRanges();getSelection().addRange(r)}""")
+ assert pg.evaluate('()=>getSelection().toString()')=='Plain text'
+ pg.evaluate('()=>hideScreen()')
+ assert pg.evaluate('()=>getSelection().rangeCount===0')
+ assert pg.evaluate('()=>["copy","cut"].every(type=>!document.dispatchEvent(new Event(type,{cancelable:true,bubbles:true})))')
+ pg.locator('#show-screen').click()
+ assert pg.evaluate('()=>getSelection().toString()===""&&["copy","cut"].every(type=>document.dispatchEvent(new Event(type,{cancelable:true,bubbles:true})))')
+ assert pg.locator('#write').input_value()=='draft private'
  pg.locator('#chat-tools').click();pg.locator('#hide-screen').click()
  assert pg.locator('#privacy-cover').is_visible() and not pg.locator('#app').is_visible()
  assert pg.evaluate('()=>document.activeElement.id')=='show-screen'
