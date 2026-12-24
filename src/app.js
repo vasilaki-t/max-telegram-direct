@@ -4,6 +4,7 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefi
 let emojiSession=null;
 let access="", demo=false, peer="", rows=[], older=false, dialogs=[], phase="", busy=false, booted=false;
 let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPending=false;
+let browserNotifyEnabled=false,browserNotifyBusy=false,browserUnreadBaseline=null,browserNotice=null;
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
@@ -139,7 +140,7 @@ function checkedHistory(data){
 function clearLinkedData(){
   // Keep the verified web entry session, but invalidate every in-flight chat
   // request and erase data from a disconnected Telegram account.
-  sessionEpoch++;busy=false;bg=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
+  sessionEpoch++;stopBrowserNotifications();busy=false;bg=false;notifying=false;lastPref=0;lastList=0;blockedUntil=0;
   lastSync=0;syncProblem=false;syncManual=false;
   reset();
 }
@@ -1159,8 +1160,46 @@ function renderDialogs(){
   else if(bookmarkFocus)([...root.querySelectorAll("[data-open-bookmarks]")].find(b=>b.dataset.openBookmarks===bookmarkFocus)||el("dialog-filters").querySelector('[data-filter="bookmarks"]'))?.focus({preventScroll:true});
   else if(starFocus)(Array.from(root.querySelectorAll("[data-favorite]")).find(b=>b.dataset.favorite===starFocus)||el("dialog-filters").querySelector('[data-filter="favorite"]'))?.focus({preventScroll:true});
 }
+function browserNotifyAvailable(){return browserSession&&!demo&&phase==="linked"&&globalThis.isSecureContext&&typeof globalThis.Notification==="function"&&typeof Notification.requestPermission==="function";}
+function paintBrowserNotifications(){
+  const b=el("browser-notify"),available=browserNotifyAvailable();
+  show("browser-notify",available);b.disabled=!available||browserNotifyBusy||Notification.permission==="denied";
+  b.setAttribute("aria-pressed",String(available&&browserNotifyEnabled));
+  b.title=browserNotifyEnabled?"Уведомления включены до выхода · только пока вкладка открыта":available&&Notification.permission==="denied"?"Разрешение можно изменить в настройках браузера":"Уведомления без текста и имён · только пока вкладка открыта";
+}
+function stopBrowserNotifications(){
+  browserNotifyEnabled=false;browserNotifyBusy=false;browserUnreadBaseline=null;
+  try{browserNotice?.close();}catch{}browserNotice=null;
+}
+async function toggleBrowserNotifications(){
+  if(!browserNotifyAvailable()||browserNotifyBusy||el("privacy-cover").open)return;
+  if(browserNotifyEnabled){stopBrowserNotifications();paintBrowserNotifications();notice("Уведомления браузера выключены.");return;}
+  const epoch=sessionEpoch;browserNotifyBusy=true;paintBrowserNotifications();
+  try{
+    const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+    if(epoch!==sessionEpoch||!browserNotifyAvailable()||el("privacy-cover").open)return;
+    if(permission!=="granted"){notice("Браузер не разрешил уведомления.");return;}
+    browserNotifyEnabled=true;browserUnreadBaseline=null;notice("Уведомления включены до выхода. Вкладка должна оставаться открытой.");
+  }catch{if(epoch===sessionEpoch)notice("Этот браузер не поддерживает уведомления вкладки.");}
+  finally{if(epoch===sessionEpoch){browserNotifyBusy=false;paintBrowserNotifications();}}
+}
+function observeBrowserUnread(next){
+  if(!browserNotifyEnabled||!browserNotifyAvailable())return;
+  if(Notification.permission!=="granted"){stopBrowserNotifications();paintBrowserNotifications();return;}
+  const old=browserUnreadBaseline;browserUnreadBaseline=new Map(next.map(d=>[d.id,d.unread]));
+  if(!old||!document.hidden||!next.some(d=>old.has(d.id)&&d.unread>old.get(d.id)))return;
+  try{browserNotice?.close();browserNotice=new Notification("Telegram",{body:"Есть новые непрочитанные сообщения.",tag:"telegram-browser-unread",silent:true});}
+  catch{stopBrowserNotifications();paintBrowserNotifications();}
+}
+async function refreshBrowserUnread(){
+  if(!browserNotifyEnabled||!browserNotifyAvailable()||!document.hidden||bg||busy||navigator.onLine===false||Date.now()<blockedUntil||Date.now()-lastList<15000)return;
+  const epoch=sessionEpoch;bg=true;
+  try{await listDialogs();}
+  catch(e){if(epoch===sessionEpoch&&!e.stale&&(e.status===401||e.status===429))handle(e);}
+  finally{if(epoch===sessionEpoch)bg=false;}
+}
 async function listDialogs(){
-  const next=checkedDialogs(await api("dialogs"));dialogs=next;lastList=Date.now();renderDialogs();
+  const next=checkedDialogs(await api("dialogs"));observeBrowserUnread(next);dialogs=next;lastList=Date.now();renderDialogs();
   if(peer){const current=dialogs.find(d=>d.id===peer);if(current)paintRoomIdentity(current);else paintChatInfo();}
 }
 function nearLatest(){const rail=el("timeline");return rail.scrollHeight-rail.scrollTop-rail.clientHeight<65;}
@@ -2401,7 +2440,7 @@ function paintConnectionCheck(){
   button.setAttribute("aria-busy",String(visible&&bg));
 }
 function paintSync(){
-  paintConnectionCheck();paintHistoryState();paintRetryPending();paintDownloadRetry();if(el("global-message-search").open)paintGlobalMessageSearch();
+  paintConnectionCheck();paintHistoryState();paintRetryPending();paintDownloadRetry();paintBrowserNotifications();if(el("global-message-search").open)paintGlobalMessageSearch();
   const linked=phase==="linked";
   show("sync-bar",linked);
   if(!linked)return;
@@ -2531,6 +2570,7 @@ el("cancel").addEventListener("click",async()=>{
   if(busy)return;loginStateRev++;busy=true;paintConnectionCheck();
   try{gate(await api("telegram/cancel","POST"));notice();}catch(e){handle(e);}finally{busy=false;paintConnectionCheck();}
 });
+el("browser-notify").addEventListener("click",()=>void toggleBrowserNotifications());
 el("notify").addEventListener("click",async()=>{
   if(busy||demo||browserSession||phase!=="linked")return;
   const enable=!notifying;
@@ -3071,7 +3111,7 @@ window.addEventListener("offline",()=>{paintSync();paintMediaBrowser();});
 window.addEventListener("online",()=>{paintSync();paintMediaBrowser();if(phase==="linked"){void refreshLinked(true);void processPictures();}else void checkConnection();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelMessagePress();if(privacyAuto&&phase==="linked")hideScreen();return;}if(!document.hidden){if(phase==="qr")paintQrClock();if(phase==="linked")void refreshLinked(true);else void checkConnection();}});
 setInterval(async()=>{
-  if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}
+  if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();else await refreshBrowserUnread();return;}
   paintConnectionCheck();await checkConnection();
 },4000);
 setupTheme();setupTextSize();setupPrivacy();fitViewport();void boot();

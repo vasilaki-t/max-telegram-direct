@@ -8,7 +8,7 @@ with tempfile.TemporaryDirectory() as tmp:
  stage=Path(tmp)/'bundle'
  subprocess.run([sys.executable,str(root/'scripts/build-server-ui.py'),str(stage)],check=True)
  assert 'api-origin-config' not in (stage/'index.html').read_text()
- calls=[];state={'auth':False,'linked':False,'qr':False}
+ calls=[];state={'auth':False,'linked':False,'qr':False,'unread':1}
  def mock(route):
   req=route.request;u=urlparse(req.url);path=u.path
   if u.hostname!='browser-test.local':return route.abort()
@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
   elif path=='/api/web/session':data={'ok':True,'browser':True}
   elif path=='/api/telegram/status':data={'phase':'linked' if state['linked'] else 'other' if state['qr'] else 'idle'}
   elif path=='/api/telegram/qr':state['qr']=True;data={'phase':'other'}
-  elif path=='/api/dialogs':data={'dialogs':[{'id':'1','title':'Synthetic direct chat','preview':'Test','unread':1}]}
+  elif path=='/api/dialogs':data={'dialogs':[{'id':'1','title':'Synthetic direct chat','preview':'Test','unread':state['unread']}] }
   elif path=='/api/dialogs/1/history':data={'messages':[{'id':1,'text':'Synthetic direct hello','out':False}],'older':False}
   elif path=='/api/telegram/notifications':data={'available':False,'enabled':False}
   elif path=='/api/telegram/logout':state.update(auth=False,linked=False);data={'phase':'idle'}
@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
  with sync_playwright() as p:
   b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
   pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.route('**/*',mock)
+  pg.add_init_script('''window.fakeHidden=false;Object.defineProperty(document,"hidden",{configurable:true,get:()=>fakeHidden});window.browserNotices=[];window.permissionsAsked=0;window.Notification=class {static permission="default";static async requestPermission(){permissionsAsked++;this.permission="granted";return "granted";}constructor(title,options){browserNotices.push({title,options});}close(){}};''')
   pg.goto('https://browser-test.local/')
   pg.locator('#browser-auth-panel').wait_for(state='visible')
   assert pg.locator('#open-in-max').is_hidden() and pg.locator('#open-web-max').is_hidden()
@@ -57,8 +58,21 @@ with tempfile.TemporaryDirectory() as tmp:
    pg.locator('#back').click();pg.wait_for_function('()=>peer===""')
    pg.locator('[data-peer="1"]').click();pg.get_by_text('Synthetic direct hello').wait_for()
   pg.locator('#write').fill('draft');assert pg.locator('#composer-count').inner_text()=='5 / 4096'
+  pg.locator('#chat-tools').click();notify=pg.locator('#browser-notify');assert notify.is_visible() and notify.get_attribute('aria-pressed')=='false'
+  assert pg.evaluate('()=>permissionsAsked===0&&browserNotices.length===0')
+  notify.click();pg.wait_for_function('()=>browserNotifyEnabled')
+  pg.wait_for_function('()=>!bg');pg.evaluate('()=>{fakeHidden=true;lastList=0;}')
+  before=len(calls);pg.evaluate('()=>refreshBrowserUnread()')
+  assert calls[before:]==['/api/dialogs'] and pg.evaluate('()=>browserNotices.length===0')
+  state['unread']=2;pg.evaluate('()=>{lastList=0;}');before=len(calls);pg.evaluate('()=>refreshBrowserUnread()')
+  assert calls[before:]==['/api/dialogs'] and pg.evaluate('()=>browserNotices.length===1&&browserNotices[0].options.body==="Есть новые непрочитанные сообщения."&&browserNotices[0].options.silent')
+  pg.evaluate('()=>{lastList=0;}');pg.evaluate('()=>refreshBrowserUnread()');assert pg.evaluate('()=>browserNotices.length===1')
+  pg.evaluate('()=>{fakeHidden=false;}');notify.click();assert notify.get_attribute('aria-pressed')=='false'
+  before=len(calls);pg.evaluate('()=>{fakeHidden=true;lastList=0;}');pg.evaluate('()=>refreshBrowserUnread()');assert len(calls)==before
+  pg.evaluate('()=>{fakeHidden=false;}');notify.click();pg.wait_for_function('()=>browserNotifyEnabled');assert pg.evaluate('()=>permissionsAsked===1')
+  pg.locator('#chat-tools').click()
   pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click()
   pg.locator('#browser-auth-panel').wait_for(state='visible')
-  assert pg.locator('#workspace').is_hidden() and pg.locator('#write').input_value()=='' and pg.evaluate('()=>globalThis.history.state===null')
+  assert pg.locator('#workspace').is_hidden() and pg.locator('#write').input_value()=='' and pg.evaluate('()=>globalThis.history.state===null&&!browserNotifyEnabled&&!browserUnreadBaseline')
   assert '/api/auth' not in calls and '/api/telegram/notifications' not in calls and not errors,errors
   print(w,'same-origin standalone entry, latest chat features and logout passed');b.close()
