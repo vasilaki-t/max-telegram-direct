@@ -817,9 +817,11 @@ function renderDialogs(){
   const unreadCount=dialogs.filter(d=>d.unread>0).length;
   const draftCount=dialogs.filter(d=>hasDraft(d.id)).length;
   const favoriteCount=dialogs.filter(d=>favorites.has(d.id)).length;
+  const failedCount=dialogs.filter(d=>pending.get(d.id)?.status==="failed").length;
   for(const b of el("dialog-filters").querySelectorAll("[data-filter]")){
-    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:f==="favorite"?favoriteCount:null;
-    const label=f==="all"?"Все":f==="unread"?"Новые":f==="favorite"?"★":"Черновики";
+    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:f==="favorite"?favoriteCount:f==="failed"?failedCount:null;
+    const label=f==="all"?"Все":f==="unread"?"Новые":f==="favorite"?"★":f==="failed"?"Не подтверждено":"Черновики";
+    if(f==="failed")b.hidden=!failedCount&&dialogFilter!=="failed";
     b.textContent=label+(count?" ("+count+")":"");
     b.setAttribute("aria-pressed",String(f===dialogFilter));
   }
@@ -827,14 +829,14 @@ function renderDialogs(){
   const titleMatch=d=>tokens.every(token=>normalizeChatSearch(d.title).includes(token));
   const previewMatch=d=>includePreview&&tokens.every(token=>normalizeChatSearch(d.title+" "+d.preview).includes(token));
   const list=dialogs.filter(d=>(titleMatch(d)||previewMatch(d))&&
-    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
+    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)||dialogFilter==="failed"&&pending.get(d.id)?.status==="failed"));
   show("dialog-search-count",!!term);el("dialog-search-count").textContent="Найдено чатов: "+list.length+(includePreview?" · имя и последнее сообщение":" · имя");
   const favoriteFirst=el("favorite-first").checked,unreadFirst=el("unread-first").checked;
   const selectedOptions=Number(includePreview)+Number(favoriteFirst)+Number(unreadFirst)+Number(el("enter-send").checked)+Number(el("draft-preview").checked);
   el("list-options").textContent="Настройки"+(selectedOptions?" ("+selectedOptions+")":"");
   if((favoriteFirst||unreadFirst)&&dialogFilter==="all")list.sort((a,b)=>(favoriteFirst?Number(favorites.has(b.id))-Number(favorites.has(a.id)):0)||(unreadFirst?Number(b.unread>0)-Number(a.unread>0):0));
   const now=new Date();
-  const key=JSON.stringify([term,includePreview,favoriteFirst,unreadFirst,el("draft-preview").checked,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
+  const key=JSON.stringify([term,includePreview,favoriteFirst,unreadFirst,el("draft-preview").checked,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id),pending.get(d.id)?.status||""])]);
   if(key===dialogRenderKey){
     if(peer&&el("draft-preview").checked){const current=[...root.querySelectorAll("[data-peer]")].find(b=>b.dataset.peer===peer)?.querySelector(".draft-indicator");if(current){const value=draftPreview(peer);if(current.textContent!==value)current.textContent=value;}}
     return;
@@ -856,14 +858,18 @@ function renderDialogs(){
     if(stamp){const time=node("time",stamp,"dialog-time");time.dateTime=date.toISOString();time.title=dayFormat.format(date)+" "+dateFormat.format(date);btn.append(time);}
     if(d.unread>0)btn.append(node("small",String(d.unread),"badge"));
     const foundInPreview=!!term&&includePreview&&!titleMatch(d)&&previewMatch(d);
-    btn.append(node("span",foundInPreview?"Последнее: "+d.preview:hasDraft(d.id)?draftPreview(d.id):d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)&&!foundInPreview?" draft-indicator":"")));
+    const pendingStatus=pending.get(d.id)?.status;
+    const pendingLabel=pendingStatus==="failed"?"Отправка не подтверждена":pendingStatus==="sending"?"Отправка…":"";
+    btn.append(node("span",foundInPreview?"Последнее: "+d.preview:pendingLabel|| (hasDraft(d.id)?draftPreview(d.id):d.preview||"Нет текста"),"dialog-preview"+(!foundInPreview&&pendingLabel?" pending-indicator":hasDraft(d.id)&&!foundInPreview?" draft-indicator":"")));
+    if(pendingLabel)btn.setAttribute("aria-description",pendingLabel);
+
     if(foundInPreview)btn.title=d.preview;
     const star=node("button",favorites.has(d.id)?"★":"☆","dialog-star");
     star.type="button";star.dataset.favorite=d.id;star.setAttribute("aria-pressed",String(favorites.has(d.id)));
     star.title=(favorites.has(d.id)?"Убрать из избранного: ":"В избранное до выхода: ")+d.title;star.setAttribute("aria-label",star.title);
     li.append(btn,star);root.append(li);
   }
-  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":dialogFilter==="favorite"?"Нет избранных чатов. Нажмите ☆ рядом с чатом.":"Нет недавних диалогов","fine"));
+  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":dialogFilter==="favorite"?"Нет избранных чатов. Нажмите ☆ рядом с чатом.":dialogFilter==="failed"?"Нет сообщений с неподтверждённой отправкой.":"Нет недавних диалогов","fine"));
   const buttons=[...root.querySelectorAll("[data-peer]")];
   if(!sameView)root.scrollTop=0;
   else if(anchorId){const next=buttons.find(b=>b.dataset.peer===anchorId);

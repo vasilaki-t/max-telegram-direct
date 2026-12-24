@@ -44,12 +44,22 @@ with sync_playwright() as p:
  old=sends[-1][1];pg.locator('#write').fill('Keep newer draft')
  retry=pg.locator('#retry-pending-send');assert retry.is_visible() and 'Old message' in retry.inner_text()
  assert len(sends)==3
+ # A failed request remains discoverable from the chat list, without exposing
+ # its content as a preview or claiming the server definitely did not accept it.
+ if w<500:pg.locator('#back').click()
+ failed_filter=pg.locator('[data-filter="failed"]');assert failed_filter.is_visible()
+ assert pg.locator('[data-peer="1"] .pending-indicator').inner_text()=='Отправка не подтверждена'
+ assert 'Old message' not in pg.locator('[data-peer="1"]').inner_text()
+ failed_filter.click();assert pg.locator('[data-peer="2"]').count()==0 and pg.locator('[data-peer="1"]').is_visible()
+ pg.locator('[data-filter="all"]').click()
+
  open_chat(pg,'2');assert retry.is_hidden() and pg.locator('#write').input_value()=='second draft'
  open_chat(pg,'1');assert retry.is_visible()
  retry.click();pg.wait_for_function('()=>!busy');assert pg.locator('#write').input_value()=='Keep newer draft'
  assert sends[-1][1]==old and len(sends)==4
  state['fail']=False;retry.click();pg.wait_for_function('()=>!busy')
  assert sends[-1][1]==old and len(sends)==5 and retry.is_hidden()
+ assert failed_filter.is_hidden() and pg.locator('[data-peer="1"] .pending-indicator').count()==0
  assert pg.locator('#write').input_value()=='Keep newer draft' and not pg.locator('#send').is_disabled()
  assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
  pg.locator('#send').click();pg.wait_for_function('()=>!busy')
