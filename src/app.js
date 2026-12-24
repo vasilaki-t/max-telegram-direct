@@ -560,23 +560,28 @@ function downloadFilename(header,label){
   return name||"telegram.bin";
 }
 function textExtension(name){return typeof name==="string"?name.toLowerCase().match(/\.(txt|csv|tsv|md|json|log)$/)?.[1]||"":"";}
+function setTextWrap(wrap){
+  const content=el("text-viewer-content"),button=el("text-wrap");
+  content.classList.toggle("no-wrap",!wrap);button.setAttribute("aria-pressed",String(wrap));button.textContent=wrap?"Перенос ✓":"Перенос ×";
+  if(wrap)content.scrollLeft=0;
+}
 function closeTextViewer(restoreFocus=true){
   const id=textMid;textMid="";textViewerEpoch++;textValue="";textHits=[];textIndex=-1;el("text-find").value="";el("text-find-status").textContent="";el("text-prev").disabled=true;el("text-next").disabled=true;el("text-copy").disabled=true;const dialog=el("text-viewer");if(dialog.open)dialog.close();
-  el("text-viewer-name").textContent="Текстовый файл";el("text-viewer-content").textContent="";
+  el("text-viewer-name").textContent="Текстовый файл";el("text-viewer-content").textContent="";el("text-file-lines").textContent="";setTextWrap(true);
   if(restoreFocus&&id)[...el("messages").querySelectorAll("[data-text-preview]")].find(b=>b.dataset.textPreview===id)?.focus({preventScroll:true});
 }
 async function openTextViewer(blob,name,task){
   let value;try{value=new TextDecoder("utf-8",{fatal:true}).decode(await blob.arrayBuffer());}catch{throw new Error("Файл не в кодировке UTF-8. Можно скачать его отдельно.");}
   checkDownload(task);
   if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))throw new Error("Это не обычный текстовый файл. Можно скачать его отдельно.");
-  closeTextViewer(false);textMid=task.mid;textValue=value;el("text-viewer-name").textContent=name;el("text-copy").disabled=!value;el("text-viewer-content").textContent=value||"Пустой файл";el("text-viewer").showModal();el("text-viewer-close").focus();
+  closeTextViewer(false);textMid=task.mid;textValue=value;el("text-viewer-name").textContent=name;el("text-copy").disabled=!value;el("text-viewer-content").textContent=value||"Пустой файл";el("text-file-lines").textContent="Строк: "+(value?value.split(/\r\n?|\n/).length:0);el("text-viewer").showModal();el("text-viewer-close").focus();
 }
 function paintTextHit(scroll=false){
   const content=el("text-viewer-content"),hit=textHits[textIndex];
   content.replaceChildren();
   if(hit){
     const mark=node("mark",textValue.slice(hit[0],hit[1]));content.append(document.createTextNode(textValue.slice(0,hit[0])),mark,document.createTextNode(textValue.slice(hit[1])));
-    if(scroll){const bar=content.getBoundingClientRect(),r=mark.getBoundingClientRect();content.scrollTop+=r.top-bar.top-(content.clientHeight-r.height)/2;}
+    if(scroll){const bar=content.getBoundingClientRect(),r=mark.getBoundingClientRect();content.scrollTop+=r.top-bar.top-(content.clientHeight-r.height)/2;if(content.classList.contains("no-wrap"))content.scrollLeft+=r.left-bar.left-(content.clientWidth-r.width)/2;}
   }else content.textContent=textValue||"Пустой файл";
   el("text-prev").disabled=textHits.length<2;el("text-next").disabled=textHits.length<2;
   el("text-find-status").textContent=el("text-find").value?(hit?(textIndex+1)+" / "+textHits.length:"Совпадений нет"):"";
@@ -2031,6 +2036,7 @@ el("text-find").addEventListener("input",findText);
 el("text-find").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();stepTextHit(e.shiftKey?-1:1);}});
 el("text-prev").addEventListener("click",()=>stepTextHit(-1));
 el("text-next").addEventListener("click",()=>stepTextHit(1));
+el("text-wrap").addEventListener("click",()=>{if(!textMid)return;setTextWrap(el("text-wrap").getAttribute("aria-pressed")!=="true");if(textHits.length)paintTextHit(true);});
 el("text-copy").addEventListener("click",()=>void copyTextFile());
 el("select-messages").addEventListener("click",()=>setSelection(!selectionMode));
 el("selection-close").addEventListener("click",()=>setSelection(false));
