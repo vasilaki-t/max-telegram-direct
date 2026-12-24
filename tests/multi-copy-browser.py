@@ -91,5 +91,10 @@ with sync_playwright() as p:
  pg.locator('#selection-close').click()
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click();pg.locator('[data-select-message="2"]').click();pg.evaluate('()=>back()')
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
+ pg.evaluate('()=>select("1")');pg.locator('[data-message-menu="1"]').wait_for();pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
+ meta=pg.locator('#selection-copy-meta');assert meta.is_disabled()
+ pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
+ meta.click();pg.wait_for_function('()=>copied.length===2')
+ assert pg.evaluate('()=>copied[1]')==data and pg.locator('#selection-bar').is_hidden()
  assert '/api/dialogs/1/send' not in calls and not errors, errors
  print(w,'selection, exact chronological copy, repaint, cancel, chat cleanup, no sending pass');b.close()

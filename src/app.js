@@ -1224,7 +1224,7 @@ function paintSelection(){
   for(const id of selectedMessages)if(!loaded.has(id))selectedMessages.delete(id);
   if(!selectionAnchor||!loaded.has(selectionAnchor)||!selectedMessages.has(selectionAnchor)){selectionAnchor=null;rangeArmed=false;}
   const range=el("selection-range");range.disabled=!selectionMode||selectionBusy||!selectionAnchor;range.textContent=rangeArmed?"Выберите конец":"Диапазон";range.setAttribute("aria-pressed",String(rangeArmed));
-  show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;el("selection-export").disabled=el("selection-copy").disabled;el("selection-quote").disabled=el("selection-copy").disabled;el("selection-all").disabled=!selectionMode||!loaded.size||selectionBusy;
+  show("selection-bar",selectionMode);el("selection-count").textContent="Выбрано: "+selectedMessages.size;el("selection-copy").disabled=!selectionMode||!selectedMessages.size||selectionBusy;el("selection-export").disabled=el("selection-copy").disabled;el("selection-copy-meta").disabled=el("selection-copy").disabled;el("selection-quote").disabled=el("selection-copy").disabled;el("selection-all").disabled=!selectionMode||!loaded.size||selectionBusy;
   const shareAvailable=selectionMode&&selectedMessages.size>0&&canShareMessage(selectedTextValue());show("selection-share",!!shareAvailable);el("selection-share").disabled=!shareAvailable||selectionBusy;
   const all=loaded.size>0&&loaded.size===selectedMessages.size;el("selection-all").textContent=all?"Снять":"Все";el("selection-all").setAttribute("aria-label",all?"Снять все отметки":"Выбрать все загруженные текстовые сообщения");
   el("select-messages").setAttribute("aria-pressed",String(selectionMode));
@@ -1258,20 +1258,22 @@ function armSelectionRange(){
   if(!selectionMode||selectionBusy||!selectionAnchor||!selectedMessages.has(selectionAnchor)||el("privacy-cover").open)return;
   rangeArmed=!rangeArmed;paintSelection();
 }
-function exportSelection(){
-  if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
-  const selected=rows.filter(m=>selectedMessages.has(String(m.id))&&m.text);if(!selected.length)return;
-  const value=selected.map(m=>{
+function selectedTranscriptValue(){
+  return rows.filter(m=>selectedMessages.has(String(m.id))&&m.text).map(m=>{
     const date=m.at?new Date(m.at):null,when=localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"Дата не указана";
     const name=m.out?"Вы":m.sender_name||"Отправитель не указан";
     return "["+when+"] "+name+"\n"+m.text;
   }).join("\n\n");
+}
+function exportSelection(){
+  if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const value=selectedTranscriptValue();if(!value)return;
   const url=URL.createObjectURL(new Blob([value],{type:"text/plain;charset=utf-8"})),a=node("a");a.href=url;a.download="telegram-selected.txt";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
   notice("Выбранные сообщения переданы браузеру как TXT.");
 }
-async function copySelection(){
+async function copySelection(withMeta=false){
   if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
-  const value=selectedTextValue();if(!value)return;
+  const value=withMeta?selectedTranscriptValue():selectedTextValue();if(!value)return;
   const epoch=selectionEpoch,seq=chatSeq;selectionBusy=true;paintSelection();let ok=false;
   try{
     if(navigator.clipboard?.writeText)try{await navigator.clipboard.writeText(value);ok=true;}catch{}
@@ -2734,6 +2736,7 @@ el("selection-all").addEventListener("click",toggleAllSelected);
 el("selection-range").addEventListener("click",armSelectionRange);
 el("selection-export").addEventListener("click",exportSelection);
 el("selection-copy").addEventListener("click",()=>void copySelection());
+el("selection-copy-meta").addEventListener("click",()=>void copySelection(true));
 el("selection-quote").addEventListener("click",quoteSelection);
 el("selection-share").addEventListener("click",shareSelectedText);
 el("hide-screen").addEventListener("click",hideScreen);
