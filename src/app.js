@@ -687,7 +687,27 @@ function rememberDraft(id,text){
 }
 function hasDraft(id){return !!drafts.get(id)?.trim();}
 function normalizeChatSearch(text){return text.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е").trim();}
+const recentSearchIds=[];let recentSearchOpen=false,recentSearchKey="";
+function rememberRecentSearch(id){
+  const i=recentSearchIds.indexOf(id);if(i>=0)recentSearchIds.splice(i,1);
+  recentSearchIds.unshift(id);if(recentSearchIds.length>8)recentSearchIds.length=8;
+}
+function paintRecentSearches(){
+  const matches=recentSearchIds.map(id=>dialogs.find(d=>d.id===id)).filter(Boolean);
+  const visible=phase==="linked"&&recentSearchOpen&&!normalizeChatSearch(el("search").value)&&matches.length>0;
+  show("recent-search-panel",visible);
+  const key=visible?JSON.stringify(matches.map(d=>[d.id,d.title])):"";
+  if(key===recentSearchKey)return;recentSearchKey=key;
+  const root=el("recent-search-list"),focused=document.activeElement?.dataset?.recentPeer;root.replaceChildren();
+  if(visible)for(const d of matches){
+    const li=node("li"),b=node("button",d.title,"quiet");b.type="button";b.dataset.recentPeer=d.id;b.title=d.title;
+    li.append(b);root.append(li);
+  }
+  if(visible&&focused)([...root.querySelectorAll("[data-recent-peer]")].find(b=>b.dataset.recentPeer===focused)||el("search")).focus({preventScroll:true});
+}
+function closeRecentSearches(){recentSearchOpen=false;paintRecentSearches();}
 function renderDialogs(){
+  paintRecentSearches();
   const term=normalizeChatSearch(el("search").value),tokens=term.split(/\s+/).filter(Boolean);
   const root=el("dialogs");
   const unreadCount=dialogs.filter(d=>d.unread>0).length;
@@ -1382,6 +1402,7 @@ window.addEventListener("popstate",()=>{
 async function select(id,keyboard=false){
   if(phase!=="linked"||browserBackPending)return;
   const d=dialogs.find(x=>x.id===id);if(!d)return;
+  if(normalizeChatSearch(el("search").value))rememberRecentSearch(id);closeRecentSearches();
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
   if(peer){rememberDraft(peer,el("write").value);rememberReadingPosition(peer);}
   el("copy-status").textContent="";resetSelection();closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
@@ -1401,7 +1422,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -1593,7 +1614,12 @@ el("list-options").addEventListener("click",()=>{
   const open=el("list-option-panel").hidden;show("list-option-panel",open);el("list-options").setAttribute("aria-expanded",String(open));
 });
 el("list-option-panel").addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.isComposing){e.preventDefault();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");el("list-options").focus();}});
-el("search").addEventListener("input",renderDialogs);el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);
+el("search").addEventListener("focus",()=>{recentSearchOpen=true;paintRecentSearches();});
+el("recent-search-close").addEventListener("click",()=>{closeRecentSearches();el("search").focus({preventScroll:true});recentSearchOpen=false;paintRecentSearches();});
+el("recent-search-clear").addEventListener("click",()=>{recentSearchIds.length=0;closeRecentSearches();el("search").focus({preventScroll:true});});
+el("recent-search-list").addEventListener("click",e=>{const b=e.target.closest("[data-recent-peer]");if(!b||!dialogs.some(d=>d.id===b.dataset.recentPeer))return;rememberRecentSearch(b.dataset.recentPeer);void select(b.dataset.recentPeer,e.detail===0);});
+el("recent-search-panel").addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.isComposing){e.preventDefault();closeRecentSearches();el("search").focus({preventScroll:true});recentSearchOpen=false;paintRecentSearches();}});
+el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);
 el("search").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
   const list=dialogButtons();
@@ -1602,12 +1628,14 @@ el("search").addEventListener("keydown",e=>{
   }else if(e.key==="Enter"){
     e.preventDefault();if(list.length&&!e.repeat)void select(list[0].dataset.peer,true);
   }else if(e.key==="Escape"&&el("search").value){
-    e.preventDefault();el("search").value="";renderDialogs();
+    e.preventDefault();el("search").value="";recentSearchOpen=true;renderDialogs();
+  }else if(e.key==="Escape"&&!el("recent-search-panel").hidden){
+    e.preventDefault();closeRecentSearches();
   }
 });
 el("dialog-filters").addEventListener("click",e=>{
   const b=e.target.closest("[data-filter]");if(!b)return;
-  dialogFilter=b.dataset.filter;renderDialogs();
+  dialogFilter=b.dataset.filter;closeRecentSearches();renderDialogs();
 });
 el("back").addEventListener("click",navigateBack);
 el("chat-tools").addEventListener("click",()=>setChatTools(!el("app").classList.contains("tools-open")));

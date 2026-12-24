@@ -47,5 +47,18 @@ with sync_playwright() as p:
  pg.keyboard.press('Alt+Shift+H');assert pg.locator('#privacy-cover').is_visible()
  pg.keyboard.press('Control+k');assert pg.locator('#privacy-cover').is_visible() and pg.evaluate('()=>document.activeElement.id')=='show-screen'
  pg.locator('#show-screen').click();assert pg.locator('#write').input_value()=='private draft'
+ pg.evaluate('()=>back()')
+ search.fill('Alpha');search.press('Enter');pg.wait_for_function('()=>peer==="1"')
+ pg.evaluate('()=>back()');search.fill('Gamma');search.press('Enter');pg.wait_for_function('()=>peer==="3"')
+ pg.evaluate('()=>back()');search.fill('');search.focus()
+ assert pg.locator('#recent-search-panel').is_visible()
+ assert pg.locator('[data-recent-peer]').evaluate_all('(xs)=>xs.map(n=>n.dataset.recentPeer)')[:2]==['3','1']
+ assert pg.evaluate('()=>!Object.keys(localStorage).some(k=>String(localStorage[k]).includes("Gamma"))')
+ pg.locator('[data-recent-peer="1"]').click();pg.wait_for_function('()=>peer==="1"')
+ pg.evaluate('()=>back()');search.focus()
+ assert pg.locator('[data-recent-peer]').first.get_attribute('data-recent-peer')=='1'
+ pg.locator('#recent-search-close').click();assert pg.locator('#recent-search-panel').is_hidden()
+ search.fill('a');search.fill('');assert pg.locator('#recent-search-panel').is_visible()
+ pg.locator('#recent-search-clear').click();assert pg.locator('#recent-search-panel').is_hidden() and pg.locator('#recent-search-list button').count()==0
  assert not errors,errors
  print(w,'keyboard search, arrow navigation, IME safety and focus restoration passed');b.close()
