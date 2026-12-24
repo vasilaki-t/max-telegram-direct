@@ -1820,19 +1820,24 @@ function jumpToMatch(){
 }
 function paintSearchScan(active){
   paintUnreadMore();
-  const button=el("search-older");show("search-older",active&&(older||!!searchScan));
-  button.textContent=searchScan?"Остановить":"Искать раньше";
-  button.disabled=!searchScan&&(!older||navigator.onLine===false||Date.now()<blockedUntil);
+  const available=active&&(older||!!searchScan);
+  for(const id of ["search-older","message-results-earlier"]){
+    const button=el(id);show(id,available&&(id==="search-older"||el("message-results").open));
+    button.textContent=searchScan?"Остановить":"Искать раньше";
+    button.disabled=!searchScan&&(!older||bookmarkPage?.session.seq===chatSeq||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil);
+    button.setAttribute("aria-busy",String(!!searchScan));
+  }
+  el("message-results-progress").textContent=el("message-results").open?(searchScan?"Ищем раньше… "+searchScan.pages+" / 5":searchScanResult):"";
 }
 function stopSearchScan(){
   if(!searchScan)return;
   searchScan=null;searchScanResult="";updateMessageSearch(false);
 }
-async function searchEarlier(){
+async function searchEarlier(source="chat"){
   if(searchScan){stopSearchScan();return;}
   const term=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value,author=el("message-author").value,day=el("message-date").value;
-  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil)return;
-  const scan={seq:chatSeq,term,kind,author,day,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
+  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||phase!=="linked"||el("privacy-cover").open||bookmarkPage?.session.seq===chatSeq||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||navigator.onLine===false||Date.now()<blockedUntil)return;
+  const scan={source,seq:chatSeq,term,kind,author,day,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
   try{
     for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
       const first=rows[0]?.id;
@@ -1886,7 +1891,8 @@ function highlightCurrentMessage(query){
 function closeMessageResults(restore=true){
   messageResultSession=null;messageResultKey="";
   if(el("message-results").open)el("message-results").close();
-  el("message-results-list").replaceChildren();
+  el("message-results-list").replaceChildren();el("message-results-progress").textContent="";show("message-results-earlier",false);
+  if(searchScan?.source==="results")stopSearchScan();
   if(restore&&peer&&!el("message-search").hidden&&!el("message-results-open").disabled)el("message-results-open").focus({preventScroll:true});
 }
 const resultSegmenter=typeof Intl.Segmenter==="function"?new Intl.Segmenter("ru",{granularity:"grapheme"}):null;
@@ -1945,7 +1951,7 @@ function paintMessageResults(){
 }
 function openMessageResults(){
   if(!peer||phase!=="linked"||el("message-search").hidden||!messageMatches.length||el("privacy-cover").open)return;
-  messageResultSession={peer,seq:chatSeq,epoch:sessionEpoch};messageResultKey="";el("message-results").showModal();paintMessageResults();
+  messageResultSession={peer,seq:chatSeq,epoch:sessionEpoch};messageResultKey="";el("message-results").showModal();paintSearchScan(true);paintMessageResults();
   (el("message-results-list").querySelector('[aria-current="true"]')||el("message-results-close")).focus();
 }
 function chooseMessageResult(e){
@@ -2518,6 +2524,7 @@ el("message-results-close").addEventListener("click",()=>closeMessageResults());
 el("message-results").addEventListener("cancel",e=>{e.preventDefault();closeMessageResults();});
 el("message-results").addEventListener("click",e=>{if(e.target===el("message-results"))closeMessageResults();});
 el("message-results-select").addEventListener("click",selectMatchedMessages);
+el("message-results-earlier").addEventListener("click",()=>{const b=el("message-results-earlier");if(el("message-results").open&&!b.hidden&&!b.disabled)void searchEarlier("results");});
 el("message-results-list").addEventListener("click",chooseMessageResult);
 el("message-results-list").addEventListener("keydown",e=>resultListKeys(e,el("message-results-list"),"[data-search-result]"));
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
