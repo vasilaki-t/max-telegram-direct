@@ -751,6 +751,11 @@ function rememberDraft(id,text){
   if(text)drafts.set(id,text);else drafts.delete(id);
 }
 function hasDraft(id){return !!drafts.get(id)?.trim();}
+function draftPreview(id){
+  if(!el("draft-preview").checked)return "Черновик";
+  const value=(drafts.get(id)||"").trim().replace(/\s+/g," "),chars=Array.from(value);
+  return value?"Черновик: "+chars.slice(0,72).join("")+(chars.length>72?"…":""):"Черновик";
+}
 function normalizeChatSearch(text){return text.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е").trim();}
 const recentSearchIds=[];let recentSearchOpen=false,recentSearchKey="";
 function rememberRecentSearch(id){
@@ -791,12 +796,15 @@ function renderDialogs(){
     (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)));
   show("dialog-search-count",!!term);el("dialog-search-count").textContent="Найдено чатов: "+list.length+(includePreview?" · имя и последнее сообщение":" · имя");
   const favoriteFirst=el("favorite-first").checked;
-  const selectedOptions=Number(includePreview)+Number(favoriteFirst)+Number(el("enter-send").checked);
+  const selectedOptions=Number(includePreview)+Number(favoriteFirst)+Number(el("enter-send").checked)+Number(el("draft-preview").checked);
   el("list-options").textContent="Настройки"+(selectedOptions?" ("+selectedOptions+")":"");
   if(favoriteFirst&&dialogFilter==="all")list.sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
   const now=new Date();
-  const key=JSON.stringify([term,includePreview,favoriteFirst,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
-  if(key===dialogRenderKey)return;
+  const key=JSON.stringify([term,includePreview,favoriteFirst,el("draft-preview").checked,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id)])]);
+  if(key===dialogRenderKey){
+    if(peer&&el("draft-preview").checked){const current=[...root.querySelectorAll("[data-peer]")].find(b=>b.dataset.peer===peer)?.querySelector(".draft-indicator");if(current){const value=draftPreview(peer);if(current.textContent!==value)current.textContent=value;}}
+    return;
+  }
   const view=JSON.stringify([term,includePreview,favoriteFirst,dialogFilter]),sameView=view===dialogViewKey;
   dialogRenderKey=key;dialogViewKey=view;
   const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite;
@@ -814,7 +822,7 @@ function renderDialogs(){
     if(stamp){const time=node("time",stamp,"dialog-time");time.dateTime=date.toISOString();time.title=dayFormat.format(date)+" "+dateFormat.format(date);btn.append(time);}
     if(d.unread>0)btn.append(node("small",String(d.unread),"badge"));
     const foundInPreview=!!term&&includePreview&&!titleMatch(d)&&previewMatch(d);
-    btn.append(node("span",foundInPreview?"Последнее: "+d.preview:hasDraft(d.id)?"Черновик":d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)&&!foundInPreview?" draft-indicator":"")));
+    btn.append(node("span",foundInPreview?"Последнее: "+d.preview:hasDraft(d.id)?draftPreview(d.id):d.preview||"Нет текста","dialog-preview"+(hasDraft(d.id)&&!foundInPreview?" draft-indicator":"")));
     if(foundInPreview)btn.title=d.preview;
     const star=node("button",favorites.has(d.id)?"★":"☆","dialog-star");
     star.type="button";star.dataset.favorite=d.id;star.setAttribute("aria-pressed",String(favorites.has(d.id)));
@@ -1654,7 +1662,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("enter-send").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -1863,7 +1871,7 @@ el("recent-search-close").addEventListener("click",()=>{closeRecentSearches();el
 el("recent-search-clear").addEventListener("click",()=>{recentSearchIds.length=0;closeRecentSearches();el("search").focus({preventScroll:true});});
 el("recent-search-list").addEventListener("click",e=>{const b=e.target.closest("[data-recent-peer]");if(!b||!dialogs.some(d=>d.id===b.dataset.recentPeer))return;rememberRecentSearch(b.dataset.recentPeer);void select(b.dataset.recentPeer,e.detail===0);});
 el("recent-search-panel").addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.isComposing){e.preventDefault();closeRecentSearches();el("search").focus({preventScroll:true});recentSearchOpen=false;paintRecentSearches();}});
-el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);el("enter-send").addEventListener("change",()=>{paintSendShortcut();renderDialogs();});
+el("search").addEventListener("input",()=>{recentSearchOpen=true;renderDialogs();});el("search-preview").addEventListener("change",renderDialogs);el("favorite-first").addEventListener("change",renderDialogs);el("enter-send").addEventListener("change",()=>{paintSendShortcut();renderDialogs();});el("draft-preview").addEventListener("change",renderDialogs);
 el("search").addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
   const list=dialogButtons();

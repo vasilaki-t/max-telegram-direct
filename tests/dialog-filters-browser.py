@@ -43,6 +43,23 @@ with sync_playwright() as p:
  if w<500:pg.locator('#back').click()
  pg.locator('[data-filter="draft"]').click()
  assert pg.locator('[data-peer="1"]').count()==0;assert pg.locator('[data-peer="2"] .draft-indicator').inner_text()=='Черновик'
+ # Explicit opt-in only; updated draft contents never enter persistent storage or search.
+ pg.locator('#list-options').click();pg.locator('#draft-preview').check();pg.locator('#list-options').click()
+ assert pg.locator('[data-peer="2"] .draft-indicator').inner_text()=='Черновик: synthetic unsent private draft'
+ pg.locator('#search').fill('synthetic unsent private draft');assert pg.locator('[data-peer="2"]').count()==0
+ pg.locator('#search').fill('')
+ pg.locator('[data-peer="2"]').click()
+ field=pg.locator('#write');field.fill('draft <script>\n'+('🙂'*80))
+ assert pg.locator('[data-peer="2"] .draft-indicator').text_content().startswith('Черновик: draft <script> ')
+ assert pg.locator('[data-peer="2"] .draft-indicator script').count()==0
+ assert pg.evaluate('()=>Array.from(document.querySelector(".draft-indicator").textContent).length<=83')
+ pg.evaluate('()=>window.draftRow=document.querySelector(".dialog-open")')
+ field.fill('updated draft');assert pg.evaluate('()=>window.draftRow===document.querySelector(".dialog-open")&&document.activeElement.id==="write"')
+ assert pg.locator('[data-peer="2"] .draft-indicator').text_content()=='Черновик: updated draft'
+ assert pg.evaluate('()=>!Object.keys(localStorage).some(k=>String(localStorage[k]).includes("updated draft"))')
+ field.fill('synthetic unsent private draft')
+ if w<500:pg.locator('#back').click()
+
  pg.locator('[data-peer="2"]').click();assert pg.locator('#write').input_value()=='synthetic unsent private draft'
  pg.locator('#write').fill('')
  if w<500:pg.locator('#back').click()
@@ -52,6 +69,6 @@ with sync_playwright() as p:
  assert pg.get_by_text('Нет непрочитанных чатов').is_visible()
  pg.locator('[data-filter="all"]').click();pg.locator('[data-peer="2"]').click();pg.locator('#write').fill('discard on logout')
  pg.on('dialog',lambda d:d.accept());pg.locator('#chat-tools').click();pg.locator('#unlink').click();pg.locator('#gate').wait_for(state='visible')
- assert pg.evaluate('()=>drafts.size===0&&favorites.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()=='' and not pg.locator('#favorite-first').is_checked()
+ assert pg.evaluate('()=>drafts.size===0&&favorites.size===0&&dialogFilter==="all"');assert pg.locator('#write').input_value()=='' and not pg.locator('#favorite-first').is_checked() and not pg.locator('#draft-preview').is_checked()
  assert not errors,errors
  print(w,'unread/draft/favorite filters, search intersection, draft restore and logout cleanup pass');b.close()
