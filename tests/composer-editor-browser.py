@@ -115,6 +115,15 @@ with sync_playwright() as p:
  field.fill('Enter test');field.press('End');field.press('Shift+Enter');field.press('X')
  assert field.input_value()=='Enter test\nX' and len(sends)==1
  field.dispatch_event('keydown',{'key':'Enter','isComposing':True});field.dispatch_event('keydown',{'key':'Enter','keyCode':229});field.dispatch_event('keydown',{'key':'Enter','repeat':True})
+ # Some IMEs omit isComposing on Enter. An active composition is still
+ # not a send action, even when Ctrl is held or the form is submitted.
+ field.dispatch_event('compositionstart',{'data':'テスト'})
+ field.dispatch_event('keydown',{'key':'Enter','ctrlKey':True,'isComposing':False,'keyCode':13})
+ field.dispatch_event('keydown',{'key':'Enter','isComposing':False,'keyCode':13})
+ pg.evaluate('()=>el("composer").requestSubmit(el("send"))')
+ assert len(sends)==1 and field.input_value()=='Enter test\nX'
+ field.dispatch_event('compositionend',{'data':'テスト'})
+ assert not pg.evaluate('()=>composerComposing')
  assert len(sends)==1
  assert pg.evaluate('()=>sendOnPlainEnter()')==(w>=641)
  if pg.evaluate('()=>sendOnPlainEnter()'):

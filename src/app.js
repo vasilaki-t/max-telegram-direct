@@ -8,7 +8,7 @@ let browserNotifyEnabled=false,browserNotifyBusy=false,browserUnreadBaseline=nul
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null,draftInsertUndo=null;
+let composerComposing=false,loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null,draftInsertUndo=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -2430,7 +2430,7 @@ function insertEmoji(value){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
+  composerComposing=false;privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
   // Browser-native text selection is separate from our message selection
   // mode. Dismiss it and any pending touch menu before masking the screen.
   getSelection()?.removeAllRanges();cancelMessagePress();
@@ -2482,6 +2482,7 @@ async function select(id,keyboard=false){
   const d=dialogs.find(x=>x.id===id);if(!d)return;
   if(normalizeChatSearch(el("search").value))rememberRecentSearch(id);closeRecentSearches();
   if(peer===id){if(keyboard)el("room-name").focus({preventScroll:true});return;}
+  composerComposing=false;
   if(!peer)rememberHiddenDialogAnchor();
   if(peer){rememberDraftPosition(peer);rememberReadingPosition(peer);}
   el("copy-status").textContent="";resetSelection();closeGlobalMessageSearch(false);closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();cancelHistory();peer=id;chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="loading";unreadWhileBrowsing=0;notice();
@@ -2491,7 +2492,7 @@ async function select(id,keyboard=false){
   try{await fetchHistory("open");}catch(e){handle(e);}
 }
 function back(restoreFocus=false){
-  browserBackPending=false;clearBrowserChatMarker();
+  composerComposing=false;browserBackPending=false;clearBrowserChatMarker();
   const previous=peer;
   if(peer){rememberDraftPosition(peer);rememberReadingPosition(peer);}
   el("copy-status").textContent="";resetSelection();closeGlobalMessageSearch(false);closePendingReview(false);closeBookmarks(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);cancelDownload();closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);closeMessageSearch();show("find-message",false);show("chat-media",false);show("select-messages",false);compactChat(false);cancelHistory();peer="";chatSeq++;rows=[];older=false;historyWindow=false;returningLatest=false;loadingLater=false;historyForward=[];historyState="idle";unreadWhileBrowsing=0;
@@ -2890,8 +2891,13 @@ el("emoji-picker").addEventListener("click",e=>{if(e.target===el("emoji-picker")
 el("draft-clear").addEventListener("click",clearOrRestoreDraft);
 el("draft-undo-insert").addEventListener("click",undoDraftInsertion);
 el("write").addEventListener("input",e=>{if(e.isTrusted)draftInsertUndo=null;composerState();});
+// Some virtual keyboards dispatch the confirmation Enter without
+// isComposing/keyCode 229. Track the actual composition lifecycle too.
+el("write").addEventListener("compositionstart",()=>{composerComposing=true;});
+el("write").addEventListener("compositionend",()=>{composerComposing=false;});
+el("write").addEventListener("blur",()=>{composerComposing=false;});
 el("write").addEventListener("keydown",e=>{
-  if(e.defaultPrevented||e.key!=="Enter"||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+  if(composerComposing||e.defaultPrevented||e.key!=="Enter"||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
   const explicit=e.ctrlKey||e.metaKey;if(!explicit&&!sendOnPlainEnter())return;
   e.preventDefault();
   if(!e.repeat&&!el("send").disabled)el("composer").requestSubmit(el("send"));
@@ -2899,7 +2905,7 @@ el("write").addEventListener("keydown",e=>{
 window.addEventListener("resize",fitViewport);
 window.visualViewport?.addEventListener("resize",fitViewport);
 async function sendComposerText(retry=false){
-  if(!peer||busy||phase!=="linked"||el("privacy-cover").open)return;
+  if(!peer||busy||phase!=="linked"||el("privacy-cover").open||!retry&&composerComposing)return;
   const epoch=sessionEpoch,id=peer,prior=pending.get(id);
   if(retry&&(prior?.status!=="failed"||navigator.onLine===false||Date.now()<blockedUntil))return;
   const text=retry?prior.text:el("write").value;
