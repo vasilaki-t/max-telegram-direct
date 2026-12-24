@@ -18,6 +18,7 @@ let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessa
 let lastSync=0,syncProblem=false,syncManual=false;
 const playbackPositions=new Map();let playbackResume=null;
 let textBlob=null,textFilename="";
+let mediaOriginal=null,mediaFilename="";
 let photoSwipe=null,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
@@ -699,15 +700,19 @@ function restoreMediaPosition(player){
 }
 function closeAudioViewer(restoreFocus=true){
   rememberMediaPosition();playbackResume=null;
-  const id=audioMid;audioMid="";
+  const id=audioMid;audioMid="";mediaOriginal=null;mediaFilename="";el("media-download-original").disabled=true;
   for(const player of [el("audio-player"),el("video-player")]){player.pause();player.removeAttribute("src");player.load();player.playbackRate=1;player.hidden=true;}
   if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl="";el("media-rate").value="1";updateMediaControls();
   const dialog=el("audio-viewer");if(dialog.open)dialog.close();
   el("audio-name").textContent="";el("audio-status").textContent="Нажмите воспроизведение.";
   if(restoreFocus&&id)[...el("messages").querySelectorAll("[data-audio],[data-video],[data-media-preview]")].find(b=>(b.dataset.audio||b.dataset.video||b.dataset.mediaPreview)===id)?.focus({preventScroll:true});
 }
-function openAudioViewer(blob,mime,name,id){
-  closeAudioViewer(false);audioUrl=URL.createObjectURL(new Blob([blob],{type:mime}));audioMid=id;playbackResume={key:JSON.stringify([peer,id,mime,name]),size:blob.size,epoch:sessionEpoch,seq:chatSeq,applied:false};
+function downloadMediaOriginal(){
+  if(!mediaOriginal||!mediaFilename||!audioMid||phase!=="linked"||!peer||!el("audio-viewer").open||el("privacy-cover").open)return;
+  const url=URL.createObjectURL(mediaOriginal),a=node("a");a.href=url;a.download=mediaFilename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function openAudioViewer(blob,mime,name,id,filename=name){
+  closeAudioViewer(false);mediaOriginal=blob;mediaFilename=filename;el("media-download-original").disabled=false;audioUrl=URL.createObjectURL(new Blob([blob],{type:mime}));audioMid=id;playbackResume={key:JSON.stringify([peer,id,mime,name]),size:blob.size,epoch:sessionEpoch,seq:chatSeq,applied:false};
   const video=mime.startsWith("video/"),player=el(video?"video-player":"audio-player");
   el("audio-viewer-title").textContent=video?"Видео":"Аудио";el("audio-close").setAttribute("aria-label",video?"Закрыть видео":"Закрыть аудио");
   el("audio-name").textContent=name;player.hidden=false;player.src=audioUrl;player.playbackRate=1;updateMediaControls();
@@ -2041,6 +2046,7 @@ el("media-back").addEventListener("click",()=>seekMedia(-10));
 el("media-forward").addEventListener("click",()=>seekMedia(10));
 el("media-rate").addEventListener("change",()=>{const p=activeMediaPlayer(),v=el("media-rate").value;if(p&&["1","1.25","1.5","2"].includes(v))p.playbackRate=Number(v);});
 for(const id of ["audio-player","video-player"])for(const event of ["loadedmetadata","durationchange","ratechange","emptied"])el(id).addEventListener(event,()=>{updateMediaControls();if(event==="loadedmetadata"||event==="durationchange")restoreMediaPosition(el(id));});
+el("media-download-original").addEventListener("click",downloadMediaOriginal);
 el("audio-close").addEventListener("click",()=>closeAudioViewer());
 el("audio-viewer").addEventListener("cancel",e=>{e.preventDefault();closeAudioViewer();});
 el("audio-viewer").addEventListener("click",e=>{if(e.target===el("audio-viewer"))closeAudioViewer();});
@@ -2134,7 +2140,7 @@ el("messages").addEventListener("click",async(e)=>{
     if(task.audio||task.video||task.generic){
       const mime=task.generic?await genericMediaMime(blob,name):task.audio?await audioMime(blob,audioExtension(name)||audioExtension(entry?.media?.label)):await videoMime(blob,videoExtension(name)||videoExtension(entry?.media?.label));checkDownload(task);
       if(!mime)throw new Error(task.generic?"Не удалось определить поддерживаемый медиаформат. Можно скачать вложение.":task.video?"Неподдерживаемый видеофайл. Попробуйте скачать вложение.":"Неподдерживаемый аудиофайл. Попробуйте скачать вложение.");
-      openAudioViewer(blob,mime,name==="telegram.bin"?(mime.startsWith("video/")?"Видеовложение":"Аудиовложение"):name,task.mid);downloadNotice("");return;
+      openAudioViewer(blob,mime,name==="telegram.bin"?(mime.startsWith("video/")?"Видеовложение":"Аудиовложение"):name,task.mid,name);downloadNotice("");return;
     }
     const url=URL.createObjectURL(blob),a=node("a");
     a.href=url;a.download=name;
