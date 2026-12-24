@@ -2205,7 +2205,7 @@ function searchMessageAuthor(id){
   if(el("message-search").hidden)openMessageSearch();
   paintSearchAuthors();const field=el("message-author");
   if(![...field.options].some(o=>o.value===key))return;
-  field.value=key;searchScan=null;searchScanResult="";messageMatch=id;updateMessageSearch(true);el("message-query").focus({preventScroll:true});
+  field.value=key;setMessageFiltersOpen(true);searchScan=null;searchScanResult="";messageMatch=id;updateMessageSearch(true);el("message-query").focus({preventScroll:true});
 }
 function authorKey(m){return m.out?"self":m.sender?"id:"+m.sender:"";}
 function paintSearchAuthors(){
@@ -2229,6 +2229,9 @@ function paintSearchDates(){
   if(key!==dateOptionsKey){dateOptionsKey=key;f.replaceChildren();for(const [value,label] of entries){const o=node("option",label);o.value=value;f.append(o);}f.value=selected;}
   show("message-date",days.length>1||selected!=="all");
 }
+function setMessageFiltersOpen(open){
+  el("message-search").classList.toggle("message-filters-open",!!open);el("message-filter-toggle").setAttribute("aria-expanded",String(!!open));
+}
 function resetMessageFilters(){
   const button=el("message-filter-reset");
   if(button.hidden||button.disabled||!peer||phase!=="linked"||el("privacy-cover").open||el("message-search").hidden)return;
@@ -2243,7 +2246,7 @@ function updateMessageSearch(move=false){
   const author=el("message-author").value,day=el("message-date").value;
   const filters=Number(kind!=="all")+Number(author!=="all")+Number(day!=="all"),active=!el("message-search").hidden&&(!!q||filters>0);
   const reset=el("message-filter-reset");show("message-filter-reset",!el("message-search").hidden&&filters>0);
-  reset.disabled=!active||!filters;reset.textContent="Сбросить ("+filters+")";
+  reset.disabled=!active||!filters;reset.textContent="Сбросить ("+filters+")";el("message-filter-toggle").textContent=filters?"Фильтры ("+filters+")":"Фильтры";
   const allowed=active&&kind!=="all"?new Set(mediaRecords().filter(r=>r.categories.includes(kind)).map(r=>r.id)):null;
   messageMatches=active?rows.filter(m=>(day==="all"||localDay(m.at?new Date(m.at):null)===day)&&(author==="all"||authorKey(m)===author)&&(!allowed||allowed.has(String(m.id)))&&(!q||[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q)))).map(m=>String(m.id)):[];
   if(!messageMatches.includes(messageMatch))messageMatch=messageMatches.at(-1)??null;
@@ -2267,7 +2270,7 @@ function stepMessageSearch(delta){
   messageMatch=messageMatches[index];updateMessageSearch(true);
 }
 function closeMessageSearch(restoreFocus=false){
-  closeMessageResults(false);
+  setMessageFiltersOpen(false);closeMessageResults(false);
   searchScan=null;searchScanResult="";
   show("message-search",false);el("find-message").setAttribute("aria-expanded","false");
   el("message-query").value="";el("message-kind").value="all";authorOptionsKey="";const authors=el("message-author"),initial=node("option","Все авторы");initial.value="all";authors.replaceChildren(initial);show("message-author",false);dateOptionsKey="";const dates=el("message-date"),allDates=node("option","Все даты");allDates.value="all";dates.replaceChildren(allDates);show("message-date",false);messageMatch=null;updateMessageSearch(false);
@@ -2785,6 +2788,7 @@ el("chat-info-stats").addEventListener("click",e=>{
   if(!button||!el("chat-info").open||chatInfoPeer!==peer||phase!=="linked"||el("privacy-cover").open)return;
   const kind=button.dataset.chatMediaKind;closeChatInfo(false);openMediaBrowser(kind);
 });
+el("message-filter-toggle").addEventListener("click",()=>setMessageFiltersOpen(!el("message-search").classList.contains("message-filters-open")));
 el("message-filter-reset").addEventListener("click",resetMessageFilters);
 el("message-results-open").addEventListener("click",openMessageResults);
 el("message-results-close").addEventListener("click",()=>closeMessageResults());

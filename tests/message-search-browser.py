@@ -84,6 +84,7 @@ with sync_playwright() as p:
  pg.locator('#message-results-close').click();pg.locator('#message-query').fill('КЛЮЧЕВОЕ слово')
  pg.locator('#message-results-open').click();pg.evaluate('()=>hideScreen()');assert pg.evaluate('()=>returnJump===null');assert pg.locator('#message-results').is_hidden() and pg.locator('#message-results-list li').count()==0
  pg.locator('#show-screen').click()
+ if w<=400:pg.locator('#message-filter-toggle').click()
  author=pg.locator('#message-author');assert author.is_visible()
  assert author.locator('option[value="id:101"]').inner_text()=='Same name · ID 101'
  assert author.locator('option[value="id:202"]').inner_text()=='Same name · ID 202'

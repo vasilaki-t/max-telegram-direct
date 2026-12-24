@@ -29,6 +29,7 @@ with sync_playwright() as p:
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="420"]').wait_for()
  pg.locator('#find-message').click();pg.locator('#message-query').fill('елочка')
+ if w<=400:pg.locator('#message-filter-toggle').click()
  assert pg.locator('.message-match').count()==0
  state['hold']=True;pg.locator('#search-older').click();pg.wait_for_function('()=>!!searchScan')
  pg.wait_for_timeout(100);assert pending

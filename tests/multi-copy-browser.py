@@ -24,7 +24,9 @@ with sync_playwright() as p:
   if w<=400 and pg.locator('#selection-more').get_attribute('aria-expanded')=='false':pg.locator('#selection-more').click()
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-menu="1"]').wait_for()
  # Select only real loaded text matches; file-only search results cannot be selected.
- pg.locator('#find-message').click();pg.locator('#message-kind').select_option('file');pg.locator('#message-results-open').click()
+ pg.locator('#find-message').click()
+ if w<=400:pg.locator('#message-filter-toggle').click()
+ pg.locator('#message-kind').select_option('file');pg.locator('#message-results-open').click()
  assert pg.locator('#message-results-select').is_disabled()
  pg.locator('#message-results-close').click();pg.locator('#message-kind').select_option('all');pg.locator('#message-query').fill('Second')
  pg.locator('#message-results-open').click();assert pg.locator('#message-results-select').inner_text()=='Выбрать найденные (1)'

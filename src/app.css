@@ -274,3 +274,6 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 
 #selection-more{display:none}#selection-extras{display:contents}
 @media(max-width:400px){#selection-more{display:inline-flex;align-items:center;justify-content:center;min-width:34px}#selection-extras{display:none}#selection-bar.selection-more-open #selection-extras{display:flex;flex:1 0 100%;min-width:0;gap:4px;flex-wrap:wrap;justify-content:flex-end}#selection-more[aria-expanded=true]{background:var(--bubble);border-color:var(--accent)}}
+
+#message-filter-toggle{display:none}#message-filter-controls{display:contents}
+@media(max-width:400px){#message-filter-toggle{display:inline-flex;min-height:34px;font-size:.75rem;align-items:center;flex:none;padding:3px 6px}#message-filter-controls{display:none}#message-search.message-filters-open #message-filter-controls{display:flex;flex-wrap:wrap;gap:5px;flex:1 0 100%;min-width:0;order:2}#message-filter-toggle[aria-expanded=true]{background:var(--bubble);border-color:var(--accent)}}

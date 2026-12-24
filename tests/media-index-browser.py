@@ -47,6 +47,7 @@ with sync_playwright() as p:
  assert not any('/file/' in path for path in calls)
  pg.locator('#media-browser-close').click();pg.locator('#room-name').click()
  pg.locator('#chat-info-search').click();assert pg.locator('#message-search').is_visible() and pg.locator('#chat-info').is_hidden()
+ if w<=400:pg.locator('#message-filter-toggle').click()
  kind=pg.locator('#message-kind');q=pg.locator('#message-query')
  for k,ids in [('photo',['1']),('file',['2','5','6']),('link',['3']),('audio',['5']),('video',['6'])]:
   kind.select_option(k);assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(x=>x.dataset.messageId)')==ids

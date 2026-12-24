@@ -41,6 +41,15 @@ with sync_playwright() as p:
   more.click();assert pg.locator('#timeline').bounding_box()['height']>=collapsed-1
  else:assert more.is_hidden() and pg.locator('#selection-export').is_visible()
  pg.locator('#selection-close').click();assert pg.locator('#selection-bar').is_hidden() and more.get_attribute('aria-expanded')=='false'
+ pg.locator('#find-message').click();toggle=pg.locator('#message-filter-toggle');before_filter=pg.locator('#timeline').bounding_box()['height']
+ if w<=400:
+  assert toggle.is_visible() and pg.locator('#message-kind').is_hidden()
+  toggle.click();assert pg.locator('#message-kind').is_visible() and pg.locator('#timeline').bounding_box()['height']<before_filter-20
+  pg.locator('#message-kind').select_option('photo');assert toggle.inner_text()=='Фильтры (1)'
+  toggle.click();assert pg.locator('#message-kind').is_hidden() and pg.locator('#message-kind').input_value()=='photo' and toggle.inner_text()=='Фильтры (1)'
+  toggle.click();assert pg.locator('#message-kind').is_visible()
+ else:assert toggle.is_hidden() and pg.locator('#message-kind').is_visible()
+ pg.locator('#message-close').click();assert toggle.get_attribute('aria-expanded')=='false'
  pg.evaluate('()=>notice("Long error ".repeat(120))')
  assert pg.locator('#banner').bounding_box()['height']<=60
  pg.locator('#banner-close').click();assert pg.locator('#banner').is_hidden()
