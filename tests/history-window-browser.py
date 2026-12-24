@@ -26,6 +26,14 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="420"]').wait_for()
+ before=len(calls);pg.locator('#room-name').click();pg.locator('#chat-info-start').click()
+ assert pg.locator('#timeline').evaluate('(n)=>n.scrollTop===0') and pg.evaluate('()=>document.activeElement.id')=='timeline'
+ assert len(calls)==before
+ pg.keyboard.press('Control+End');pg.wait_for_function('()=>nearLatest()')
+ assert len(calls)==before
+ pg.keyboard.press('Control+Home');assert pg.locator('#timeline').evaluate('(n)=>n.scrollTop===0')
+ pg.locator('#write').fill('Draft unchanged');pg.locator('#write').press('Control+End')
+ assert pg.locator('#write').input_value()=='Draft unchanged' and pg.evaluate('()=>document.activeElement.id')=='write'
  for first in [321,271,221,171,121,71,21,1]:
   pg.locator('#older').click();pg.locator(f'[data-message-id="{first}"]').wait_for()
   assert pg.locator('[data-message-id]').count()<=240
@@ -44,9 +52,10 @@ with sync_playwright() as p:
  pg.locator('#older').click();pg.locator('[data-message-id="21"]').wait_for()
  assert pg.locator('[data-message-id]').last.get_attribute('data-message-id')=='260'
  assert pg.locator('#history-later').is_visible()
- state['fail_latest']=True;pg.locator('#jump-latest').click();pg.wait_for_function('()=>!returningLatest')
+ state['fail_latest']=True;pg.locator('#room-name').click();pg.locator('#chat-info-end').click();pg.wait_for_function('()=>!returningLatest')
  assert pg.locator('[data-message-id="21"]').count()==1
  assert pg.locator('#history-limit').is_visible()
- state['fail_latest']=False;pg.locator('#jump-latest').click();pg.locator('[data-message-id="420"]').wait_for()
+ state['fail_latest']=False;pg.locator('#timeline').focus();pg.keyboard.press('Control+End');pg.locator('[data-message-id="420"]').wait_for()
  assert pg.locator('[data-message-id]').count()==50 and pg.locator('#history-limit').is_hidden() and pg.evaluate('()=>nearLatest()&&!historyWindow')
+ assert pg.locator('#write').input_value()=='Draft unchanged'
  assert not errs,errs;print(w,'pages through 420 messages within 240 cap, historical window stays stable, failed jump preserves history, latest returns');b.close()

@@ -896,6 +896,11 @@ function updateJump(){
   updateScrollDate();
   b.disabled=returningLatest||loadingLater;b.textContent=returningLatest?"Загружаем последние сообщения…":!historyWindow&&unreadWhileBrowsing?"↓ Новые сообщения: "+unreadWhileBrowsing:"↓ К последним сообщениям";
 }
+function toLoadedStart(){
+  if(!peer||phase!=="linked"||!rows.length||el("privacy-cover").open)return;
+  const rail=el("timeline"),first=rail.querySelector("[data-message-id]");if(!first)return;
+  rail.scrollTop=0;rail.focus({preventScroll:true});updateJump();
+}
 async function toLatest(){
   stopSearchScan();
   if(historyWindow){
@@ -1450,7 +1455,7 @@ function paintChatInfo(){
   el("chat-info-last").textContent=localDay(date)?"Последнее сообщение: "+dayFormat.format(date)+" "+dateFormat.format(date):"";
   const records=mediaRecords(),counts=[["Сообщений загружено",rows.length],["Фото",records.filter(m=>m.categories.includes("photo")).length,"photo"],["Файлы",records.filter(m=>m.categories.includes("file")).length,"file"],["Ссылки",records.reduce((sum,m)=>sum+m.links.length,0),"link"],["Аудио",records.filter(m=>m.categories.includes("audio")).length,"audio"],["Видео",records.filter(m=>m.categories.includes("video")).length,"video"]];
   if(d)counts.unshift(["Непрочитанных",d.unread]);
-  const bookmarked=chatBookmarks().length;show("chat-info-bookmarks",bookmarked>0);el("chat-info-bookmarks").textContent="Локальные закладки ("+bookmarked+")";el("chat-info-date").disabled=!loadedDays().length;el("chat-info-prev").disabled=!adjacentChatId(-1);el("chat-info-next").disabled=!adjacentChatId(1);el("chat-info-unread-next").disabled=!nextUnreadChatId();const root=el("chat-info-stats"),key=JSON.stringify(counts);
+  const bookmarked=chatBookmarks().length;show("chat-info-bookmarks",bookmarked>0);el("chat-info-bookmarks").textContent="Локальные закладки ("+bookmarked+")";el("chat-info-date").disabled=!loadedDays().length;el("chat-info-start").disabled=!rows.length;el("chat-info-end").disabled=!rows.length||returningLatest||loadingLater;el("chat-info-prev").disabled=!adjacentChatId(-1);el("chat-info-next").disabled=!adjacentChatId(1);el("chat-info-unread-next").disabled=!nextUnreadChatId();const root=el("chat-info-stats"),key=JSON.stringify(counts);
   if(key===chatInfoStatsKey)return;chatInfoStatsKey=key;
   const focused=document.activeElement?.dataset?.chatMediaKind;root.replaceChildren();
   for(const [label,count,kind] of counts){
@@ -2017,7 +2022,9 @@ let focusSearchOnBack=false;
 function handleDesktopKeys(e){
   if(phase!=="linked"||e.defaultPrevented||e.repeat||e.isComposing||e.keyCode===229||document.querySelector("dialog[open]"))return;
   const key=e.key.toLowerCase(),primary=e.ctrlKey||e.metaKey;
-  if(primary&&!e.altKey&&!e.shiftKey&&key==="k"){
+  if(primary&&!e.altKey&&!e.shiftKey&&peer&&rows.length&&["home","end"].includes(key)&&e.target.closest("#timeline,.room")&&!e.target.closest("input,textarea,select,[contenteditable]")){
+    e.preventDefault();if(key==="home")toLoadedStart();else if(!returningLatest&&!loadingLater)void toLatest();
+  }else if(primary&&!e.altKey&&!e.shiftKey&&key==="k"){
     e.preventDefault();
     if(peer&&matchMedia("(max-width:640px)").matches){focusSearchOnBack=true;navigateBack();}
     else el("search").focus({preventScroll:true});
@@ -2115,6 +2122,8 @@ el("message-bookmarks").addEventListener("click",e=>{if(e.target===el("message-b
 el("bookmarks-list").addEventListener("click",chooseBookmark);
 el("bookmarks-clear").addEventListener("click",clearChatBookmarks);
 el("chat-info-date").addEventListener("click",()=>{closeChatInfo(false);openDayPicker();});
+el("chat-info-start").addEventListener("click",()=>{closeChatInfo(false);toLoadedStart();});
+el("chat-info-end").addEventListener("click",()=>{closeChatInfo(false);el("timeline").focus({preventScroll:true});void toLatest();});
 el("room-name").addEventListener("click",openChatInfo);
 el("room-avatar").addEventListener("click",openChatInfo);
 el("chat-info-close").addEventListener("click",()=>closeChatInfo());
