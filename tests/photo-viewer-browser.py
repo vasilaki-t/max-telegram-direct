@@ -37,6 +37,9 @@ with sync_playwright() as p:
  assert pg.locator('#media-list .catalog-photo img').first.get_attribute('src').startswith('blob:')
  assert len([r for r in requests if '/photo/' in r[1]])==2
  pg.locator('[data-catalog-action="photo"][data-catalog-id="1"]').click()
+ assert pg.locator('#photo-viewer-count').inner_text()=='2 из 2 фото в подборке' and pg.locator('#photo-viewer-next').is_disabled()
+ pg.locator('#photo-back-catalog').click();pg.locator('#media-order').select_option('oldest')
+ pg.locator('[data-catalog-action="photo"][data-catalog-id="1"]').click()
  assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('#photo-viewer').is_visible()
  pg.wait_for_function('()=>document.querySelector("#photo-viewer-image").naturalWidth===40')

@@ -181,18 +181,29 @@ with sync_playwright() as p:
  loaded=[x for x in calls if '/photo/' in x][before:];assert loaded==[f'/api/dialogs/2/photo/{i}' for i in range(17,11,-1)],loaded
  assert batch.is_hidden() and pg.locator('[data-catalog-action="photo-load"][data-catalog-id="11"]').is_visible()
  assert pg.locator('[data-media-message="18"]').count()==0
+ # Also cache a photo outside the selected month. Gallery navigation
+ # must honor the displayed set/order and avoid unrelated cached photos.
+ pg.locator('#media-month').select_option('2026-11')
+ pg.locator('[data-catalog-action="photo-load"][data-catalog-id="18"]').click()
+ pg.locator('[data-catalog-action="photo"][data-catalog-id="18"]').wait_for()
+ pg.locator('#media-month').select_option('2026-10')
  # Explicit return to the gallery restores its exact filter/month/query
  # with cached photos only; a privacy cover clears the return context.
  order.select_option('oldest');pg.locator('#media-query').fill('Photo');pg.locator('[data-catalog-action="photo"][data-catalog-id="17"]').click()
  assert pg.locator('#photo-back-catalog').is_visible() and pg.locator('#media-browser').is_hidden()
+ assert pg.locator('#photo-viewer-count').inner_text()=='6 из 6 фото в подборке' and pg.locator('#photo-viewer-next').is_disabled()
+ pg.locator('#photo-viewer-prev').click();assert pg.evaluate('()=>viewerMessageId("photo")')=='16'
+ pg.locator('#photo-viewer-next').click();assert pg.evaluate('()=>viewerMessageId("photo")')=='17'
  pg.locator('#photo-back-catalog').click()
  assert pg.locator('#photo-viewer').is_hidden() and pg.locator('#media-query').input_value()=='Photo' and pg.locator('#media-month').input_value()=='2026-10' and order.input_value()=='oldest'
  assert pg.locator('[data-media-filter="photo"]').get_attribute('aria-pressed')=='true'
  assert pg.evaluate('()=>document.activeElement.dataset.catalogId')=='17'
- pg.locator('[data-catalog-action="photo"][data-catalog-id="17"]').click();pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click()
+ pg.locator('#media-query').fill('Photo 15');pg.locator('[data-catalog-action="photo"][data-catalog-id="15"]').click()
+ assert pg.locator('#photo-viewer-count').inner_text()=='1 из 1 фото в подборке' and pg.locator('#photo-viewer-prev').is_disabled() and pg.locator('#photo-viewer-next').is_disabled()
+ pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click()
  assert pg.locator('#photo-back-catalog').is_hidden() and pg.evaluate('()=>photoCatalogReturn===null')
  pg.locator('#chat-media').click();assert order.input_value()=='newest';pg.locator('[data-media-filter="photo"]').click()
- pg.locator('#media-month').select_option('2026-11');assert pg.locator('[data-catalog-action="photo-load"][data-catalog-id="18"]').is_visible()
- assert len([x for x in calls if '/photo/' in x])==before+6
+ pg.locator('#media-month').select_option('2026-11');assert pg.locator('[data-catalog-action="photo"][data-catalog-id="18"]').is_visible()
+ assert len([x for x in calls if '/photo/' in x])==before+7
  assert not errors,errors
  print(w,'loaded media categories, jump, empty state and chat-switch cleanup pass');b.close()

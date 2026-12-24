@@ -610,11 +610,18 @@ function photoPreview(m){
   watchPicture(wrap,"photo:"+peer+":"+m.id+":"+m.media.image_id,route(peer)+"/photo/"+m.id);
   return wrap;
 }
-function availablePhotos(){
-  return rows.filter(m=>m.media?.image_id).map(m=>{
+function availablePhotos(catalog=photoCatalogReturn){
+  const photos=rows.filter(m=>m.media?.image_id).map(m=>{
     const key="photo:"+peer+":"+m.id+":"+m.media.image_id;
     return {key,url:pictureCache.get(key)};
   }).filter(p=>!!p.url);
+  // Gallery navigation follows the user's actual filtered cached results,
+  // in the chosen order, rather than unrelated loaded photos from the chat.
+  if(catalog?.peer===peer&&catalog.seq===chatSeq&&catalog.epoch===sessionEpoch&&Array.isArray(catalog.photoKeys)){
+    const byKey=new Map(photos.map(p=>[p.key,p]));
+    return catalog.photoKeys.map(key=>byKey.get(key)).filter(Boolean);
+  }
+  return photos;
 }
 function setPhotoRotation(degrees){
   photoRotation=((degrees%360)+360)%360;clearPhotoPan();photoSwipe=null;photoTap=null;
@@ -657,13 +664,13 @@ function paintPhotoViewer(){
   if(i<0){closePhotoViewer(false);return;}
   const img=el("photo-viewer-image");
   if(img.getAttribute("src")!==photos[i].url){setPhotoZoom(false);setPhotoRotation(0);img.src=photos[i].url;}
-  el("photo-viewer-count").textContent=(i+1)+" из "+photos.length+" загруженных фото";
+  el("photo-viewer-count").textContent=(i+1)+" из "+photos.length+(photoCatalogReturn?" фото в подборке":" загруженных фото");
   el("photo-viewer-prev").disabled=i===0;
   el("photo-viewer-next").disabled=i===photos.length-1;paintPhotoFile();paintViewerJumps();
   if(el("photo-viewer").open&&document.activeElement?.disabled)el("photo-viewer-close").focus();
 }
 function openPhotoViewer(key,catalog=null){
-  if(phase!=="linked"||!peer||!availablePhotos().some(p=>p.key===key))return;
+  if(phase!=="linked"||!peer||!availablePhotos(catalog).some(p=>p.key===key))return;
   viewerKey=key;photoCatalogReturn=catalog;show("photo-back-catalog",!!catalog);paintPhotoViewer();
   const dialog=el("photo-viewer");
   if(!dialog.open)dialog.showModal();
@@ -3070,7 +3077,9 @@ el("media-list").addEventListener("click",e=>{
     if(kind==="photo"){
       const item=mediaRecords().find(m=>m.id===action.dataset.catalogId);
       if(!item?.photoKey||!pictureCache.get(item.photoKey))return;
-      const catalog={epoch:sessionEpoch,seq:chatSeq,peer,id:item.id,filter:mediaFilter,query:el("media-query").value,month:el("media-month").value,order:el("media-order").value};
+      const records=new Map(mediaRecords().map(m=>[m.id,m.photoKey]));
+      const photoKeys=[...el("media-list").querySelectorAll('[data-catalog-action="photo"]')].map(b=>records.get(b.dataset.catalogId)).filter(Boolean);
+      const catalog={epoch:sessionEpoch,seq:chatSeq,peer,id:item.id,filter:mediaFilter,query:el("media-query").value,month:el("media-month").value,order:el("media-order").value,photoKeys};
       jumpToMediaMessage(item.id);openPhotoViewer(item.photoKey,catalog);return;
     }
     if(downloadTask||!["file","audio","video","media-preview","text-preview"].includes(kind))return;
