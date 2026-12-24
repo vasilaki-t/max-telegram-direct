@@ -1074,22 +1074,32 @@ async function runGlobalMessageSearch(){
   if(!q||el("global-message-run").disabled)return;
   const targets=globalSearchTargets(),run={};if(!targets.length)return;s.run=run;s.targetCount=targets.length;s.running=true;s.results=[];s.status="Ищем… 0 / "+targets.length;paintGlobalMessageSearch();
   const current=()=>globalSearchCurrent(s)&&s.run===run;
-  let done=0;
+  let done=0,skipped=0;
+  const skippedText=()=>skipped?" · недоступно: "+skipped:"";
   try{
     for(const d of targets){
       if(!current())return;
       const controller=new AbortController();s.controller=controller;const timer=setTimeout(()=>controller.abort(),28000);
-      let data;try{data=checkedHistory(await api(route(d.id)+"/history","GET",undefined,controller.signal));}finally{clearTimeout(timer);}
+      let data;
+      try{data=checkedHistory(await api(route(d.id)+"/history","GET",undefined,controller.signal));}
+      catch(e){
+        if(!current())return;
+        // A disappeared conversation should not discard the remaining
+        // explicitly selected search targets. Auth, rate limit and network
+        // errors still stop the whole bounded scan as before.
+        if(e.status!==404)throw e;
+        skipped++;s.status="Ищем… "+(done+skipped)+" / "+targets.length+" · найдено "+s.results.length+skippedText();paintGlobalMessageSearch();continue;
+      }finally{clearTimeout(timer);}
       if(!current())return;
       for(const m of data.messages.slice(-40).reverse())if([m.text,m.media?.label].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q))){const date=m.at?new Date(m.at):null;s.results.push({peer:d.id,id:String(m.id),title:d.title,author:m.out?"Вы":m.sender_name||"",date:localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"",...messageResultSnippet(m,q)});}
-      done++;s.status="Ищем… "+done+" / "+targets.length+" · найдено "+s.results.length;paintGlobalMessageSearch();
+      done++;s.status="Ищем… "+(done+skipped)+" / "+targets.length+" · найдено "+s.results.length+skippedText();paintGlobalMessageSearch();
     }
-    s.status="Проверено чатов: "+done+" · найдено: "+s.results.length+". Только последние сообщения.";
+    s.status="Проверено чатов: "+done+" · найдено: "+s.results.length+skippedText()+". Только последние сообщения." ;
   }catch(e){
     if(!current())return;
     if(e.status===401){handle(e);return;}
     if(e.status===429&&e.retry){blockedUntil=Date.now()+e.retry*1000;paintSync();}
-    s.status="Поиск прерван. Проверено чатов: "+done+" · найдено: "+s.results.length+". Повторите попытку.";
+    s.status="Поиск прерван. Проверено чатов: "+done+" · найдено: "+s.results.length+skippedText()+". Повторите попытку." ;
   }finally{if(current()){s.running=false;s.controller=null;s.run=null;paintGlobalMessageSearch();}}
 }
 async function chooseGlobalMessage(e){

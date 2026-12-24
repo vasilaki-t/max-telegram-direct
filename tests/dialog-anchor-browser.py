@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
 now=datetime.now(timezone.utc).replace(second=0,microsecond=0)
-history_calls=[];global_fixture=[False]
+history_calls=[];global_fixture=[False];missing_global=set();rate_global=set()
 state={'ids':list(range(1,81)),'rename':{},'at':{1:now.isoformat(),2:(now-timedelta(days=2)).isoformat(),3:'broken',4:42}}
 def title(i):return state['rename'].get(i) or {12:"Семён Иванов",13:"Ёлка дома",14:"Иван Семёнов"}.get(i,f"Chat {i}")
 def mock(route):
@@ -21,7 +21,10 @@ def mock(route):
  if path.endswith('/history'):
   history_calls.append(path)
   if global_fixture[0]:
-   id=int(path.split('/')[3]);vals[path]={'messages':[{'id':1,'text':'Найдено Ёлочка <script>' if id==85 else 'Nothing','out':False,'sender_name':'Synthetic author','at':'2026-12-23T10:15:00Z'}],'older':False}
+   id=int(path.split('/')[3]);
+   if id in rate_global:return route.fulfill(status=429,body='{}',headers=headers,content_type='application/json')
+   if id in missing_global:return route.fulfill(status=404,body='{}',headers=headers,content_type='application/json')
+   vals[path]={'messages':[{'id':1,'text':'Найдено Ёлочка <script>' if id==85 else 'Nothing','out':False,'sender_name':'Synthetic author','at':'2026-12-23T10:15:00Z'}],'older':False}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -86,6 +89,14 @@ with sync_playwright() as p:
  assert len(history_calls)==before+1
  q.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.globalResult')=='86:1'
  pg.locator('#global-message-close').click();pg.locator('#search').fill('');before=len(history_calls)
+ # A disappeared first chat must not discard the other explicitly
+ # requested four conversations; no extra scans or retries.
+ missing_global.add(85)
+ pg.locator('#global-message-open').click();q.fill('Nothing');pg.locator('#global-message-run').click()
+ pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов: 4")')
+ assert 'недоступно: 1' in pg.locator('#global-message-status').inner_text() and pg.locator('[data-global-result="86:1"]').is_visible()
+ assert len(history_calls)==before+5 and pg.locator('[data-global-result="85:1"]').count()==0
+ missing_global.clear();pg.locator('#global-message-close').click();before=len(history_calls)
  pg.locator('#global-message-open').click();q.fill('елочка');assert scope.input_value()=='recent'
  assert len(history_calls)==before and pg.locator('#global-message-results li').count()==0
  pg.locator('#global-message-run').click();pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов: 5")')
@@ -103,9 +114,18 @@ with sync_playwright() as p:
  q.fill('елочка');scope.select_option('visible');pg.locator('#global-message-run').click()
  pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов:")')
  before=len(history_calls)
+ # Count the explicit return request separately from legitimate 4s
+ # background latest polls in this already selected conversation.
+ pg.evaluate('()=>{window.historyKinds=[];const original=fetchHistory;fetchHistory=(kind="latest")=>{historyKinds.push(kind);return original(kind);}}')
  pg.locator('[data-global-result="85:1"]').click()
  pg.wait_for_function('()=>!historyWindow&&el("messages").querySelector(".media-jump")')
- assert history_calls[before:]==['/api/dialogs/85/history'] and pg.locator('#write').input_value()=='keep draft'
+ assert pg.evaluate('()=>historyKinds.filter(k=>k==="return").length')==1
+ assert history_calls[before:] and set(history_calls[before:])=={'/api/dialogs/85/history'} and pg.locator('#write').input_value()=='keep draft'
  assert pg.evaluate('()=>document.activeElement.id')=='timeline'
+ # Rate limits remain global stop conditions, unlike missing chats.
+ pg.evaluate('()=>back()');rate_global.add(85);before=len(history_calls)
+ pg.locator('#global-message-open').click();q.fill('Nothing');pg.locator('#global-message-run').click()
+ pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Поиск прерван")')
+ assert history_calls[before:]==['/api/dialogs/85/history'] and pg.locator('#global-message-run').is_disabled()
  assert not errors,errors
  print(w,h,'reordered list preserves visible anchor; top stays top; flexible search and focus restoration pass');b.close()
