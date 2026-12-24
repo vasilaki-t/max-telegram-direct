@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-payload=b"\xef\xbb\xbf"+("<img src=x onerror=alert(1)>\r\nПривет! привет! [точка.]\r\n"+"a"*240+" LONG_END"+"\r\n").encode()
+payload=b"\xef\xbb\xbf"+("<img src=x onerror=alert(1)> Cafe\u0301 ёлка 👩‍💻\r\nПривет! привет! [точка.]\r\n"+"a"*240+" LONG_END"+"\r\n").encode()
 file_calls=[]
 def mock(route):
  u=urlparse(route.request.url);path=u.path
@@ -42,6 +42,9 @@ with sync_playwright() as p:
  pg.locator('#text-next').click();assert pg.locator('#text-viewer-content mark').inner_text()=='привет!'[:-1] and pg.locator('#text-find-status').inner_text()=='2 / 2'
  pg.locator('#text-prev').click();assert pg.locator('#text-viewer-content mark').inner_text()=='Привет'
  pg.locator('#text-find').fill('[точка.]');assert pg.locator('#text-find-status').inner_text()=='1 / 1' and pg.locator('#text-viewer-content mark').inner_text()=='[точка.]'
+ pg.locator('#text-find').fill('CAFÉ ЕЛКА');assert pg.locator('#text-viewer-content mark').text_content()=='Cafe\u0301 ёлка'
+ pg.locator('#text-find').fill('👩');assert pg.locator('#text-viewer-content mark').text_content()=='👩‍💻'
+ assert pg.locator('#text-viewer-content').text_content()==payload.decode("utf-8-sig")
  pg.locator('#text-find').fill('x-no');assert pg.locator('#text-find-status').inner_text()=='Совпадений нет'
  line=pg.locator('#text-line-number');line.fill('2');line.press('Enter')
  assert pg.locator('#text-viewer-content mark').text_content()=='Привет! привет! [точка.]' and pg.locator('#text-find').input_value()=='' and pg.locator('#text-find-status').inner_text()=='Строка 2 из 4'
@@ -65,7 +68,7 @@ with sync_playwright() as p:
  assert len(file_calls)==before and pg.locator('#text-viewer').is_visible()
 
  pg.locator('#text-jump-message').click();assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")') and pg.locator('#text-viewer').is_hidden();assert pg.locator('#text-find').input_value()=='';assert pg.locator('#text-viewer-content').text_content()=='' and pg.locator('#text-file-lines').inner_text()=='' and pg.locator('#text-wrap').get_attribute('aria-pressed')=='true'
- assert pg.locator('#text-download').is_disabled() and fragment.is_disabled() and pg.evaluate('()=>textBlob===null&&!textFilename')
+ assert pg.locator('#text-download').is_disabled() and fragment.is_disabled() and pg.evaluate('()=>textBlob===null&&!textFilename&&textSearchData===null')
  pg.locator('[data-text-preview="4"]').click();pg.locator('#text-viewer').wait_for(state='visible')
  assert pg.locator('#text-download').is_enabled() and pg.locator('#text-copy').is_disabled() and line.is_disabled() and pg.locator('#text-line-go').is_disabled()
  before=len(file_calls)

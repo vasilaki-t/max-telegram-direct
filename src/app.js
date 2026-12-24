@@ -743,7 +743,7 @@ function downloadFilename(header,label){
   return name||"telegram.bin";
 }
 function textExtension(name){return typeof name==="string"?name.toLowerCase().match(/\.(txt|csv|tsv|md|json|log)$/)?.[1]||"":"";}
-let textLineRange=null,textCopyBusy=false;
+let textLineRange=null,textCopyBusy=false,textSearchData=null;
 function scrollTextMark(content,mark){
   const bar=content.getBoundingClientRect(),r=mark.getBoundingClientRect();
   content.scrollTop+=r.top-bar.top-Math.max(0,(content.clientHeight-r.height)/2);
@@ -767,7 +767,7 @@ function setTextWrap(wrap){
   if(wrap)content.scrollLeft=0;
 }
 function closeTextViewer(restoreFocus=true){
-  const id=textMid;textMid="";textCatalogReturn=null;show("text-back-catalog",false);textBlob=null;textFilename="";el("text-download").disabled=true;textViewerEpoch++;textCopyBusy=false;textValue="";el("text-copy-fragment").disabled=true;textHits=[];textIndex=-1;textLineRange=null;el("text-line-number").value="";el("text-line-number").removeAttribute("max");el("text-line-number").disabled=true;el("text-line-go").disabled=true;el("text-find").value="";el("text-find-status").textContent="";el("text-prev").disabled=true;el("text-next").disabled=true;el("text-copy").disabled=true;const dialog=el("text-viewer");if(dialog.open)dialog.close();
+  const id=textMid;textMid="";textCatalogReturn=null;show("text-back-catalog",false);textBlob=null;textFilename="";el("text-download").disabled=true;textViewerEpoch++;textCopyBusy=false;textValue="";textSearchData=null;el("text-copy-fragment").disabled=true;textHits=[];textIndex=-1;textLineRange=null;el("text-line-number").value="";el("text-line-number").removeAttribute("max");el("text-line-number").disabled=true;el("text-line-go").disabled=true;el("text-find").value="";el("text-find-status").textContent="";el("text-prev").disabled=true;el("text-next").disabled=true;el("text-copy").disabled=true;const dialog=el("text-viewer");if(dialog.open)dialog.close();
   el("text-viewer-name").textContent="Текстовый файл";el("text-viewer-content").textContent="";el("text-file-lines").textContent="";setTextWrap(true);
   if(restoreFocus&&id)[...el("messages").querySelectorAll("[data-text-preview]")].find(b=>b.dataset.textPreview===id)?.focus({preventScroll:true});
 }
@@ -788,15 +788,36 @@ function paintTextHit(scroll=false){
   el("text-prev").disabled=textHits.length<2;el("text-next").disabled=textHits.length<2;paintTextCopyControls();
   el("text-find-status").textContent=textLineRange?"Строка "+textLineRange.number+" из "+el("text-line-number").max:el("text-find").value?(hit?(textIndex+1)+" / "+textHits.length:"Совпадений нет"):"";
 }
+function foldTextSearch(value){return value.normalize("NFC").toLocaleLowerCase("ru").replace(/ё/g,"е");}
+function textSearchRanges(term){
+  const q=foldTextSearch(term);
+  if(!q)return [];
+  // Reuse the folded preview for this open file. No copy or download
+  // ever uses the folded version, and closing clears it.
+  if(!textSearchData)textSearchData={folded:foldTextSearch(textValue),rawOffsets:null,foldOffsets:null};
+  const cache=textSearchData,folded=cache.folded;if(!folded.includes(q))return [];
+  if(!cache.rawOffsets&&(folded.length!==textValue.length||/[\uD800-\uDFFF]|\p{M}/u.test(textValue))){
+    const raw=[0],normalized=[0],segments=resultSegmenter?resultSegmenter.segment(textValue):textValue.matchAll(/\P{M}\p{M}*|\p{M}+/gu);
+    for(const part of segments){const value=resultSegmenter?part.segment:part[0];raw.push(raw.at(-1)+value.length);normalized.push(normalized.at(-1)+foldTextSearch(value).length);}
+    if(normalized.at(-1)!==folded.length||raw.at(-1)!==textValue.length)return [];
+    cache.rawOffsets=raw;cache.foldOffsets=normalized;
+  }
+  const hits=[],raw=cache.rawOffsets,offsets=cache.foldOffsets;let from=0,g=0;
+  while(from<folded.length){
+    const i=folded.indexOf(q,from);if(i<0)break;from=i+q.length;
+    let start=i,end=from;
+    if(raw){
+      while(g+1<offsets.length&&offsets[g+1]<=i)g++;
+      let j=g+1;while(j<offsets.length&&offsets[j]<from)j++;
+      start=raw[g];end=raw[Math.min(j,raw.length-1)];
+    }
+    const last=hits.at(-1);if(last&&start<last[1])last[1]=Math.max(last[1],end);else hits.push([start,end]);
+  }
+  return hits;
+}
 function findText(){
   if(!textMid)return;
-  const term=el("text-find").value.slice(0,120);textHits=[];textIndex=-1;textLineRange=null;el("text-line-number").value="";
-  if(term){
-    // Escaping every regex syntax character prevents interpreting the search as a pattern.
-    const escaped=Array.from(term,ch=>".*+?^${}()|[]\\".includes(ch)?"\\"+ch:ch).join("");
-    for(const m of textValue.matchAll(new RegExp(escaped,"giu")))textHits.push([m.index,m.index+m[0].length]);
-    if(textHits.length)textIndex=0;
-  }
+  const term=el("text-find").value.slice(0,120);textHits=textSearchRanges(term);textIndex=textHits.length?0:-1;textLineRange=null;el("text-line-number").value="";
   paintTextHit(true);
 }
 function stepTextHit(delta){if(!textHits.length)return;textIndex=(textIndex+delta+textHits.length)%textHits.length;paintTextHit(true);}
