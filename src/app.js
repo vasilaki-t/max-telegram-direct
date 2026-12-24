@@ -1923,6 +1923,21 @@ function setupPrivacy(){
   });
 }
 const emojiChoices=[["🙂","Улыбка"],["😀","Радость"],["😂","Смех"],["😍","Влюблённость"],["🥰","Объятия"],["😎","Очки"],["😉","Подмигивание"],["🤔","Размышление"],["😢","Грусть"],["😅","Неловкость"],["😮","Удивление"],["😴","Сон"],["👍","Палец вверх"],["👎","Палец вниз"],["👏","Аплодисменты"],["🙌","Ура"],["🙏","Спасибо"],["👋","Привет"],["❤️","Сердце"],["💙","Синее сердце"],["🔥","Огонь"],["🎉","Праздник"],["✨","Искры"],["💯","Сто"],["✅","Готово"],["⭐","Звезда"],["🎁","Подарок"],["☕","Кофе"],["🐶","Собака"],["🌲","Ёлка"]];
+const recentEmoji=[];
+function paintRecentEmoji(){
+  const root=el("emoji-recent-grid"),focused=document.activeElement?.dataset?.recentEmoji;
+  show("emoji-recent",recentEmoji.length>0);root.replaceChildren();
+  for(const value of recentEmoji){
+    const label=emojiChoices.find(e=>e[0]===value)?.[1];if(!label)continue;
+    const b=node("button",value,"quiet");b.type="button";b.dataset.recentEmoji=value;b.setAttribute("aria-label","Недавний эмодзи: "+label);b.title=label;
+    root.append(b);
+  }
+  if(focused)([...root.querySelectorAll("[data-recent-emoji]")].find(b=>b.dataset.recentEmoji===focused)||el("emoji-grid").firstElementChild)?.focus({preventScroll:true});
+}
+function rememberEmoji(value){
+  const i=recentEmoji.indexOf(value);if(i>=0)recentEmoji.splice(i,1);
+  recentEmoji.unshift(value);if(recentEmoji.length>8)recentEmoji.length=8;paintRecentEmoji();
+}
 function validEmojiSession(s){return s&&s.peer===peer&&s.epoch===sessionEpoch&&s.seq===chatSeq&&phase==="linked"&&!el("privacy-cover").open;}
 function closeEmojiPicker(restore=true){
   const s=emojiSession;emojiSession=null;
@@ -1932,14 +1947,14 @@ function closeEmojiPicker(restore=true){
 function openEmojiPicker(){
   if(!peer||phase!=="linked"||busy||el("privacy-cover").open||el("emoji-picker").open)return;
   const f=el("write");emojiSession={peer,epoch:sessionEpoch,seq:chatSeq,start:f.selectionStart,end:f.selectionEnd};
-  el("emoji-status").textContent="";el("emoji-picker").showModal();el("emoji-grid").firstElementChild.focus();
+  el("emoji-status").textContent="";paintRecentEmoji();el("emoji-picker").showModal();el("emoji-grid").firstElementChild.focus();
 }
 function insertEmoji(value){
   const s=emojiSession;if(!validEmojiSession(s)){closeEmojiPicker(false);return;}
   if(!el("emoji-picker").open||!emojiChoices.some(e=>e[0]===value))return;
   const f=el("write");
   if(f.value.length-(s.end-s.start)+value.length>f.maxLength){el("emoji-status").textContent="Достигнут лимит сообщения.";return;}
-  applyDraftInsertion(f,value,s.start,s.end);s.start=s.end=f.selectionEnd;el("emoji-status").textContent="";
+  applyDraftInsertion(f,value,s.start,s.end);s.start=s.end=f.selectionEnd;el("emoji-status").textContent="";rememberEmoji(value);
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
@@ -2005,7 +2020,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();mediaRates={audio:1,video:1};messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();mediaRates={audio:1,video:1};recentEmoji.length=0;paintRecentEmoji();messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -2342,6 +2357,7 @@ el("older").addEventListener("click",async()=>{
   try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;paintUnreadMore();}
 });
 for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.setAttribute("aria-label",label);b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}
+el("emoji-recent-grid").addEventListener("click",e=>{const b=e.target.closest("[data-recent-emoji]");if(b)insertEmoji(b.dataset.recentEmoji);});
 el("emoji-open").addEventListener("click",openEmojiPicker);
 el("emoji-close").addEventListener("click",()=>closeEmojiPicker());
 el("emoji-picker").addEventListener("cancel",e=>{e.preventDefault();closeEmojiPicker();});

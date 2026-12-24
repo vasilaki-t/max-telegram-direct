@@ -237,3 +237,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #download-retry{min-height:36px;font-size:.82rem;flex:none;color:var(--link)}
 
 .composer-meta{flex-wrap:wrap}#draft-undo-insert{font-size:.73rem;min-height:26px;padding:2px 8px;color:var(--link)}
+
+#emoji-recent{margin-top:8px;border-bottom:1px solid var(--line);padding-bottom:7px}#emoji-recent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:4px;margin-top:4px}#emoji-recent-grid button{min-width:44px;min-height:44px;padding:0;font-size:1.5rem;line-height:1;border:0;background:transparent}#emoji-recent-grid button:hover,#emoji-recent-grid button:focus-visible{background:var(--bubble)}

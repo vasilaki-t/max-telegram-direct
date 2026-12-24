@@ -55,7 +55,7 @@ with sync_playwright() as p:
  assert pg.locator('#composer-count').inner_text()=='0 / 4096'
  assert field.bounding_box()['height']<=initial+2
  field.fill('ab');field.evaluate('(f)=>f.setSelectionRange(1,1)');pg.locator('#emoji-open').click()
- assert pg.locator('#emoji-picker').is_visible()
+ assert pg.locator('#emoji-picker').is_visible() and pg.locator('#emoji-recent').is_hidden()
  pg.get_by_role('button',name='Улыбка',exact=True).click()
  assert field.input_value()=='a🙂b'
  pg.get_by_role('button',name='Сердце',exact=True).click()
@@ -66,6 +66,13 @@ with sync_playwright() as p:
  undo_insert.click();assert field.input_value()=='a🙂b' and field.evaluate('(f)=>f.selectionStart')==3 and undo_insert.is_hidden()
  assert len(sends)==1
 
+ pg.locator('#emoji-open').click()
+ assert pg.locator('#emoji-recent-grid button').evaluate_all('(xs)=>xs.map(x=>x.dataset.recentEmoji)')==['❤️','🙂']
+ pg.get_by_role('button',name='Недавний эмодзи: Улыбка').click()
+ assert pg.locator('#emoji-recent-grid button').evaluate_all('(xs)=>xs.map(x=>x.dataset.recentEmoji)')==['🙂','❤️']
+ assert pg.evaluate('()=>document.activeElement.dataset.recentEmoji')=='🙂'
+ pg.locator('#emoji-close').click();assert field.input_value()=='a🙂🙂b' and len(sends)==1
+ assert pg.evaluate('()=>!Object.keys(localStorage).some(k=>k.includes("emoji"))')
  field.fill('x'*4095);pg.locator('#emoji-open').click()
  pg.get_by_role('button',name='Улыбка',exact=True).click()
  assert field.input_value()=='x'*4095 and 'лимит' in pg.locator('#emoji-status').inner_text()
@@ -101,7 +108,7 @@ with sync_playwright() as p:
   pg.wait_for_function('()=>document.querySelector("#write").value===""')
   assert len(sends)==2 and sends[-1]['text']=='Enter test\nX\n'
  field.press('Enter');assert len(sends)==2
- pg.evaluate('()=>reset()');assert not pg.locator('#enter-send').is_checked()
+ pg.evaluate('()=>reset()');assert not pg.locator('#enter-send').is_checked() and pg.evaluate('()=>recentEmoji.length===0')
  assert pg.locator('#composer-shortcut').text_content()=='Ctrl/⌘ + Enter — отправить'
  assert not errors,errors
  print(w,'composer grows/shrinks, count matches, Enter newline, explicit send and IME/repeat safeguards pass');b.close()
