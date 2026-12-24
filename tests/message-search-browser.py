@@ -14,7 +14,7 @@ def mock(route):
  if url.hostname!='first.trycloudflare.com':return route.abort()
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'})
  headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
- messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('<script> ' if i==3 else '')+('long text '*12)),'out':False,'at':'2026-12-23T10:00:00Z'} for i in range(1,state['count']+1)]
+ messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('<script> ' if i==3 else '')+('long text '*12)),'out':i==51,'at':'2026-12-23T10:00:00Z',**({'sender':'101','sender_name':'Same name'} if i in (3,50) else {'sender':'202','sender_name':'Same name'} if i==25 else {'sender_name':'Same name'} if i==11 else {}),**({'media':{'image_id':'p1','label':'Photo'}} if i==3 else {})} for i in range(1,state['count']+1)]
  values={'/api/mode':{'demo':False},'/api/auth':{'access':'fake-token'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test chat','preview':'Test','unread':0},{'id':'2','title':'Second chat','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':messages,'older':True},'/api/dialogs/2/history':{'messages':[{'id':20,'text':'Second chat message','out':False,'at':'2026-12-23T10:00:00Z'}],'older':False},'/api/telegram/notifications':{'enabled':False,'available':False}}
  route.fulfill(status=200,headers=headers,body=json.dumps(values.get(path,{})))
 with sync_playwright() as p:
@@ -50,6 +50,17 @@ with sync_playwright() as p:
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
  pg.locator('#message-results-open').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-results').is_hidden() and pg.locator('#message-results-list li').count()==0
  pg.locator('#show-screen').click()
+ author=pg.locator('#message-author');assert author.is_visible()
+ assert author.locator('option[value="id:101"]').inner_text()=='Same name · ID 101'
+ assert author.locator('option[value="id:202"]').inner_text()=='Same name · ID 202'
+ author.select_option('id:101');assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(n=>n.dataset.messageId)')==['3','50']
+ pg.locator('#message-kind').select_option('photo');assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
+ pg.locator('#message-kind').select_option('all');pg.locator('#message-query').fill('')
+ author.select_option('id:202');assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(n=>n.dataset.messageId)')==['25']
+ author.select_option('self');assert pg.locator('.message-match-current').get_attribute('data-message-id')=='51'
+ pg.evaluate('()=>{rows=rows.filter(m=>m.id!==51);renderMessages()}');assert author.input_value()=='self' and pg.locator('.message-match').count()==0
+ assert 'нет в загруженной истории' in author.locator('option[value="self"]').inner_text()
+ author.select_option('all')
  pg.locator('#message-query').fill('does-not-match')
  assert pg.locator('.message-match').count()==0 and pg.locator('.message-search-hit').count()==0
  assert 'не найдено' in pg.locator('#message-search-count').inner_text() and pg.locator('#message-results-open').is_disabled()
@@ -59,5 +70,5 @@ with sync_playwright() as p:
  pg.locator('[data-peer="2"]').click()
  pg.get_by_text('Second chat message').wait_for()
  assert pg.locator('#message-search').is_hidden()
- assert pg.locator('#message-query').input_value()==''
+ assert pg.locator('#message-query').input_value()=='' and pg.locator('#message-author').is_hidden() and pg.locator('#message-author option').count()==1
  assert not errs,errs;print(w,'local message search, match selection, new history and chat reset OK');b.close()
