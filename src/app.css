@@ -239,3 +239,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 .composer-meta{flex-wrap:wrap}#draft-undo-insert{font-size:.73rem;min-height:26px;padding:2px 8px;color:var(--link)}
 
 #emoji-recent{margin-top:8px;border-bottom:1px solid var(--line);padding-bottom:7px}#emoji-recent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:4px;margin-top:4px}#emoji-recent-grid button{min-width:44px;min-height:44px;padding:0;font-size:1.5rem;line-height:1;border:0;background:transparent}#emoji-recent-grid button:hover,#emoji-recent-grid button:focus-visible{background:var(--bubble)}
+
+#bookmarks-query{width:100%;min-height:38px;padding:7px 9px;margin:7px 0;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--text)}#bookmarks-list{max-height:49dvh}
