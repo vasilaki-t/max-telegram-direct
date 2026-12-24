@@ -14,12 +14,12 @@ def mock(route):
  if url.hostname!='first.trycloudflare.com':return route.abort()
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'})
  headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
- messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('<script> ' if i==3 else '')+('long text '*12)),'out':i==51,'at':'2026-12-23T10:00:00Z',**({'sender':'101','sender_name':'Same name'} if i in (3,50) else {'sender':'202','sender_name':'Same name'} if i==25 else {'sender_name':'Same name'} if i==11 else {}),**({'media':{'image_id':'p1','label':'Photo'}} if i==3 else {})} for i in range(1,state['count']+1)]
+ messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('<script> ' if i==3 else '')+('long text '*12)),'out':i==51,'at':'2026-12-22T18:59:00Z' if i==3 else '2026-12-22T19:01:00Z' if i==50 else 'invalid' if i==11 else '2026-12-23T10:00:00Z',**({'sender':'101','sender_name':'Same name'} if i in (3,50) else {'sender':'202','sender_name':'Same name'} if i==25 else {'sender_name':'Same name'} if i==11 else {}),**({'media':{'image_id':'p1','label':'Photo'}} if i==3 else {})} for i in range(1,state['count']+1)]
  values={'/api/mode':{'demo':False},'/api/auth':{'access':'fake-token'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test chat','preview':'Test','unread':0},{'id':'2','title':'Second chat','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':messages,'older':True},'/api/dialogs/2/history':{'messages':[{'id':20,'text':'Second chat message','out':False,'at':'2026-12-23T10:00:00Z'}],'older':False},'/api/telegram/notifications':{'enabled':False,'available':False}}
  route.fulfill(status=200,headers=headers,body=json.dumps(values.get(path,{})))
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
- pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500).new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
+ pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,timezone_id="Asia/Yekaterinburg").new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));pg.route('**/*',mock)
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('#messages [data-message-id]').last.wait_for()
  pg.locator('#find-message').click()
  pg.locator('#message-query').fill('КЛЮЧЕВОЕ слово')
@@ -61,6 +61,16 @@ with sync_playwright() as p:
  pg.evaluate('()=>{rows=rows.filter(m=>m.id!==51);renderMessages()}');assert author.input_value()=='self' and pg.locator('.message-match').count()==0
  assert 'нет в загруженной истории' in author.locator('option[value="self"]').inner_text()
  author.select_option('all')
+ day=pg.locator('#message-date');assert day.is_visible()
+ assert day.locator('option').evaluate_all('(xs)=>xs.map(x=>x.value)')==['all','2026-12-23','2026-12-22']
+ day.select_option('2026-12-22');assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(n=>n.dataset.messageId)')==['3']
+ pg.locator('#message-query').fill('ключевое');author.select_option('id:101');pg.locator('#message-kind').select_option('photo')
+ assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
+ day.select_option('2026-12-23');assert pg.locator('.message-match').count()==0
+ pg.locator('#message-kind').select_option('all');assert pg.locator('.message-match-current').get_attribute('data-message-id')=='50'
+ day.select_option('2026-12-22');pg.evaluate('()=>{rows=rows.filter(m=>m.id!==3);renderMessages()}')
+ assert day.input_value()=='2026-12-22' and pg.locator('.message-match').count()==0 and 'нет в выборке' in day.locator('option[value="2026-12-22"]').inner_text()
+ day.select_option('all');author.select_option('all')
  pg.locator('#message-query').fill('does-not-match')
  assert pg.locator('.message-match').count()==0 and pg.locator('.message-search-hit').count()==0
  assert 'не найдено' in pg.locator('#message-search-count').inner_text() and pg.locator('#message-results-open').is_disabled()
@@ -70,5 +80,5 @@ with sync_playwright() as p:
  pg.locator('[data-peer="2"]').click()
  pg.get_by_text('Second chat message').wait_for()
  assert pg.locator('#message-search').is_hidden()
- assert pg.locator('#message-query').input_value()=='' and pg.locator('#message-author').is_hidden() and pg.locator('#message-author option').count()==1
+ assert pg.locator('#message-query').input_value()=='' and pg.locator('#message-author').is_hidden() and pg.locator('#message-author option').count()==1 and pg.locator('#message-date').is_hidden() and pg.locator('#message-date option').count()==1
  assert not errs,errs;print(w,'local message search, match selection, new history and chat reset OK');b.close()

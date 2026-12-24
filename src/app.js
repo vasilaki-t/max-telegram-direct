@@ -10,7 +10,7 @@ let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
-let messageResultSession=null,messageResultKey="",authorOptionsKey="";
+let messageResultSession=null,messageResultKey="",authorOptionsKey="",dateOptionsKey="";
 let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0,searchScan=null,searchScanResult="";
 let dialogFilter="all";
 let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessages=new Set();
@@ -1300,9 +1300,9 @@ function stopSearchScan(){
 }
 async function searchEarlier(){
   if(searchScan){stopSearchScan();return;}
-  const term=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value,author=el("message-author").value;
-  if((!term&&kind==="all"&&author==="all")||!peer||!older||navigator.onLine===false||Date.now()<blockedUntil)return;
-  const scan={seq:chatSeq,term,kind,author,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
+  const term=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value,author=el("message-author").value,day=el("message-date").value;
+  if((!term&&kind==="all"&&author==="all"&&day==="all")||!peer||!older||navigator.onLine===false||Date.now()<blockedUntil)return;
+  const scan={seq:chatSeq,term,kind,author,day,pages:0};searchScan=scan;searchScanResult="";updateMessageSearch(false);
   try{
     for(let i=0;i<5&&older&&searchScan===scan&&chatSeq===scan.seq;i++){
       const first=rows[0]?.id;
@@ -1349,7 +1349,7 @@ function paintMessageResults(){
   if(!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||el("message-search").hidden){closeMessageResults(false);return;}
   const q=normalizeChatSearch(el("message-query").value),byId=new Map(rows.map(m=>[String(m.id),m]));
   const list=messageMatches.slice().reverse().map(id=>byId.get(id)).filter(Boolean).map(m=>{const date=m.at?new Date(m.at):null;return {id:String(m.id),author:m.out?"Вы":m.sender_name||"",date:localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"",text:messageResultSnippet(m,q)};});
-  const key=JSON.stringify([q,el("message-kind").value,el("message-author").value,messageMatch,list]);if(key===messageResultKey)return;messageResultKey=key;
+  const key=JSON.stringify([q,el("message-kind").value,el("message-author").value,el("message-date").value,messageMatch,list]);if(key===messageResultKey)return;messageResultKey=key;
   const root=el("message-results-list"),focus=document.activeElement?.dataset?.searchResult;root.replaceChildren();
   el("message-results-status").textContent="Только загруженная история · "+list.length;
   for(const item of list){const li=node("li"),b=node("button",undefined,"quiet");b.type="button";b.dataset.searchResult=item.id;b.setAttribute("aria-current",String(item.id===messageMatch));const meta=node("small",[item.author,item.date].filter(Boolean).join(" · "));b.append(meta,node("span",item.text));li.append(b);root.append(li);}
@@ -1380,13 +1380,20 @@ function paintSearchAuthors(){
   if(key!==authorOptionsKey){authorOptionsKey=key;field.replaceChildren();for(const [value,label] of entries){const opt=node("option",label);opt.value=value;field.append(opt);}field.value=selected;}
   show("message-author",entries.length>1);
 }
+function paintSearchDates(){
+  const f=el("message-date"),selected=f.value||"all",days=loadedDays(),entries=[["all","Все даты"],...days.map(d=>[d.key,d.label])];
+  if(selected!=="all"&&!days.some(d=>d.key===selected))entries.push([selected,selected+" · нет в выборке"]);
+  const key=JSON.stringify(entries);
+  if(key!==dateOptionsKey){dateOptionsKey=key;f.replaceChildren();for(const [value,label] of entries){const o=node("option",label);o.value=value;f.append(o);}f.value=selected;}
+  show("message-date",days.length>1||selected!=="all");
+}
 function updateMessageSearch(move=false){
   const q=normalizeChatSearch(el("message-query").value),kind=el("message-kind").value;
-  if(!el("message-search").hidden)paintSearchAuthors();
-  const author=el("message-author").value;
-  const active=!el("message-search").hidden&&(!!q||kind!=="all"||author!=="all");
+  if(!el("message-search").hidden){paintSearchAuthors();paintSearchDates();}
+  const author=el("message-author").value,day=el("message-date").value;
+  const active=!el("message-search").hidden&&(!!q||kind!=="all"||author!=="all"||day!=="all");
   const allowed=active&&kind!=="all"?new Set(mediaRecords().filter(r=>r.categories.includes(kind)).map(r=>r.id)):null;
-  messageMatches=active?rows.filter(m=>(author==="all"||authorKey(m)===author)&&(!allowed||allowed.has(String(m.id)))&&(!q||[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q)))).map(m=>String(m.id)):[];
+  messageMatches=active?rows.filter(m=>(day==="all"||localDay(m.at?new Date(m.at):null)===day)&&(author==="all"||authorKey(m)===author)&&(!allowed||allowed.has(String(m.id)))&&(!q||[m.text,m.media?.label,m.sender_name].some(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q)))).map(m=>String(m.id)):[];
   if(!messageMatches.includes(messageMatch))messageMatch=messageMatches.at(-1)??null;
   for(const n of el("messages").children){
     n.classList.toggle("message-match",messageMatches.includes(n.dataset.messageId));
@@ -1411,7 +1418,7 @@ function closeMessageSearch(restoreFocus=false){
   closeMessageResults(false);
   searchScan=null;searchScanResult="";
   show("message-search",false);el("find-message").setAttribute("aria-expanded","false");
-  el("message-query").value="";el("message-kind").value="all";authorOptionsKey="";const authors=el("message-author"),initial=node("option","Все авторы");initial.value="all";authors.replaceChildren(initial);show("message-author",false);messageMatch=null;updateMessageSearch(false);
+  el("message-query").value="";el("message-kind").value="all";authorOptionsKey="";const authors=el("message-author"),initial=node("option","Все авторы");initial.value="all";authors.replaceChildren(initial);show("message-author",false);dateOptionsKey="";const dates=el("message-date"),allDates=node("option","Все даты");allDates.value="all";dates.replaceChildren(allDates);show("message-date",false);messageMatch=null;updateMessageSearch(false);
   if(restoreFocus&&peer)el("find-message").focus();
 }
 function openMessageSearch(){
@@ -1834,7 +1841,7 @@ el("message-results").addEventListener("cancel",e=>{e.preventDefault();closeMess
 el("message-results").addEventListener("click",e=>{if(e.target===el("message-results"))closeMessageResults();});
 el("message-results-list").addEventListener("click",chooseMessageResult);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
-for(const [id,event] of [["message-query","input"],["message-kind","change"],["message-author","change"]])el(id).addEventListener(event,()=>{searchScan=null;searchScanResult="";messageMatch=null;updateMessageSearch(true);});
+for(const [id,event] of [["message-query","input"],["message-kind","change"],["message-author","change"],["message-date","change"]])el(id).addEventListener(event,()=>{searchScan=null;searchScanResult="";messageMatch=null;updateMessageSearch(true);});
 el("search-older").addEventListener("click",()=>void searchEarlier());
 el("message-prev").addEventListener("click",()=>stepMessageSearch(-1));
 el("message-next").addEventListener("click",()=>stepMessageSearch(1));
