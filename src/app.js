@@ -1043,7 +1043,12 @@ function paintGlobalMessageSearch(){
   b.disabled=!s.running&&(!normalizeChatSearch(el("global-message-query").value)||navigator.onLine===false||Date.now()<blockedUntil||!targets.length);
   b.setAttribute("aria-busy",String(s.running));
   el("global-message-status").textContent=s.status;
-  const root=el("global-message-results"),focus=document.activeElement?.dataset?.globalResult;root.replaceChildren();
+  const root=el("global-message-results");
+  // Dialog synchronization must not replace a result under a pointer or
+  // reset the reading position while the user inspects completed results.
+  if(s.paintedResults===s.results&&s.paintedCount===s.results.length)return;
+  s.paintedResults=s.results;s.paintedCount=s.results.length;
+  const focus=document.activeElement?.dataset?.globalResult;root.replaceChildren();
   for(const x of s.results){const li=node("li"),btn=node("button",undefined,"quiet");btn.type="button";btn.dataset.globalResult=x.peer+":"+x.id;btn.append(node("strong",x.title),node("small",[x.author,x.date].filter(Boolean).join(" · ")),renderResultSnippet(x));li.append(btn);root.append(li);}
   if(focus)([...root.querySelectorAll("[data-global-result]")].find(x=>x.dataset.globalResult===focus)||b).focus({preventScroll:true});
 }
@@ -1089,7 +1094,17 @@ async function chooseGlobalMessage(e){
   const x=s.results.find(r=>r.peer+":"+r.id===b.dataset.globalResult);if(!x||!dialogs.some(d=>d.id===x.peer))return;
   const epoch=sessionEpoch,cover=privacyEpoch;closeGlobalMessageSearch(false);const task=select(x.peer,true),seq=chatSeq;await task;
   if(epoch!==sessionEpoch||cover!==privacyEpoch||seq!==chatSeq||peer!==x.peer||phase!=="linked"||el("privacy-cover").open)return;
-  if(!jumpToMediaMessage(x.id))notice("Сообщение уже вне загруженной истории.");
+  let target=jumpToMediaMessage(x.id);
+  // A global hit comes from the latest page. A selected chat may instead
+  // be displaying an older window, in which case selecting it is a no-op.
+  // The explicit result click authorizes reloading that chat's latest page.
+  if(!target&&historyWindow&&!returningLatest&&!loadingLater){
+    await toLatest();
+    if(epoch!==sessionEpoch||cover!==privacyEpoch||seq!==chatSeq||peer!==x.peer||phase!=="linked"||el("privacy-cover").open)return;
+    target=jumpToMediaMessage(x.id);
+  }
+  if(!target)notice("Сообщение уже вне загруженной истории.");
+  else el("timeline").focus({preventScroll:true});
 }
 function renderDialogs(){
   paintRecentSearches();

@@ -88,7 +88,21 @@ with sync_playwright() as p:
  pg.locator('#global-message-run').click();pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов: 5")')
  assert len(history_calls)==before+5 and pg.locator('[data-global-result="85:1"]').is_visible()
  assert pg.locator('[data-global-result="85:1"] mark').inner_text()=='Ёлочка' and pg.locator('#global-message-results script').count()==0
+ # Sync ticks must preserve the actual result node and its focus.
+ pg.evaluate('()=>{window.globalResultNode=el("global-message-results").querySelector("[data-global-result]");globalResultNode.focus();paintSync()}')
+ assert pg.evaluate('()=>globalResultNode===el("global-message-results").querySelector("[data-global-result]")&&document.activeElement===globalResultNode')
  pg.locator('[data-global-result="85:1"]').click();pg.wait_for_function('()=>peer==="85"&&el("messages").querySelector(".media-jump")')
  assert pg.locator('#global-message-search').is_hidden() and q.input_value()=='' and pg.locator('#global-message-results li').count()==0
+ # A same-chat result from the latest page must navigate out of an old
+ # loaded window instead of pretending the result is unavailable.
+ pg.locator('#write').fill('keep draft')
+ pg.evaluate('()=>{rows=[{id:0,text:"Old window",out:false}];historyWindow=true;renderMessages();openGlobalMessageSearch()}')
+ q.fill('елочка');scope.select_option('visible');pg.locator('#global-message-run').click()
+ pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов:")')
+ before=len(history_calls)
+ pg.locator('[data-global-result="85:1"]').click()
+ pg.wait_for_function('()=>!historyWindow&&el("messages").querySelector(".media-jump")')
+ assert history_calls[before:]==['/api/dialogs/85/history'] and pg.locator('#write').input_value()=='keep draft'
+ assert pg.evaluate('()=>document.activeElement.id')=='timeline'
  assert not errors,errors
  print(w,h,'reordered list preserves visible anchor; top stays top; flexible search and focus restoration pass');b.close()
