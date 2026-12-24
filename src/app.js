@@ -7,7 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null;
+let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -314,6 +314,25 @@ function sizeComposer(){
   field.scrollTop=selectionTop;
   if(atBottom)rail.scrollTop=rail.scrollHeight;
 }
+function paintDraftClear(){
+  const field=el("write"),button=el("draft-clear"),text=field.value;
+  if(draftClearUndo&&(draftClearUndo.peer!==peer||draftClearUndo.seq!==chatSeq||draftClearUndo.epoch!==sessionEpoch||text))draftClearUndo=null;
+  const ready=!!peer&&phase==="linked"&&!busy&&!pending.has(peer)&&!el("privacy-cover").open;
+  show("draft-clear",ready&&(!!text||!!draftClearUndo));button.disabled=!ready;
+  button.textContent=draftClearUndo?"Вернуть":"Очистить";
+  button.setAttribute("aria-label",draftClearUndo?"Вернуть очищенный черновик":"Очистить черновик");
+}
+function clearOrRestoreDraft(){
+  const field=el("write"),button=el("draft-clear");
+  if(button.hidden||button.disabled||!peer||phase!=="linked"||busy||pending.has(peer)||el("privacy-cover").open)return;
+  if(draftClearUndo&&draftClearUndo.peer===peer&&draftClearUndo.seq===chatSeq&&draftClearUndo.epoch===sessionEpoch&&!field.value){
+    const undo=draftClearUndo;draftClearUndo=null;field.value=undo.text;field.focus({preventScroll:true});field.setSelectionRange(undo.start,undo.end);
+  }else if(field.value){
+    draftClearUndo={peer,seq:chatSeq,epoch:sessionEpoch,text:field.value,start:field.selectionStart,end:field.selectionEnd};
+    field.value="";field.focus({preventScroll:true});
+  }else return;
+  composerState();
+}
 function composerState(){
   const text=el("write").value,p=peer?pending.get(peer):undefined,send=el("send");
   const status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
@@ -321,7 +340,7 @@ function composerState(){
   send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096;
   el("emoji-open").disabled=!peer||phase!=="linked"||busy;
   el("composer-count").textContent=text.length+" / 4096";
-  el("composer-count").classList.toggle("near-limit",text.length>=4000);
+  el("composer-count").classList.toggle("near-limit",text.length>=4000);paintDraftClear();
   sizeComposer();
   send.setAttribute("aria-busy",String(p?.status==="sending"));
   if(peer)rememberDraft(peer,text);
@@ -1727,7 +1746,7 @@ function insertEmoji(value){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  draftClearUndo=null;paintDraftClear();closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
@@ -2116,6 +2135,7 @@ el("emoji-open").addEventListener("click",openEmojiPicker);
 el("emoji-close").addEventListener("click",()=>closeEmojiPicker());
 el("emoji-picker").addEventListener("cancel",e=>{e.preventDefault();closeEmojiPicker();});
 el("emoji-picker").addEventListener("click",e=>{if(e.target===el("emoji-picker"))closeEmojiPicker();});
+el("draft-clear").addEventListener("click",clearOrRestoreDraft);
 el("write").addEventListener("input",composerState);
 el("write").addEventListener("keydown",e=>{
   if(e.defaultPrevented||e.key!=="Enter"||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;

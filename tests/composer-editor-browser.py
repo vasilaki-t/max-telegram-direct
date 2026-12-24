@@ -33,6 +33,17 @@ with sync_playwright() as p:
  assert field.bounding_box()['height']<=h*0.25+2
  assert pg.locator('#composer-count').inner_text()==f"{len(field.input_value())} / 4096"
  assert pg.evaluate('()=>nearLatest()')
+ clear=pg.locator('#draft-clear')
+ field.fill('Private 🙂 draft\nsecond');field.evaluate('(f)=>f.setSelectionRange(8,10)')
+ clear.click();assert field.input_value()=='' and clear.inner_text()=='Вернуть' and not sends
+ clear.click();assert field.input_value()=='Private 🙂 draft\nsecond' and field.evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[8,10]
+ assert clear.inner_text()=='Очистить'
+ clear.click();field.fill('New draft');assert clear.inner_text()=='Очистить'
+ clear.click();pg.evaluate('()=>select("2")');pg.evaluate('()=>select("1")')
+ assert field.input_value()=='' and clear.is_hidden() and pg.evaluate('()=>draftClearUndo===null')
+ field.fill('Sensitive draft');clear.click();pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click()
+ assert field.input_value()=='' and clear.is_hidden() and pg.evaluate('()=>draftClearUndo===null')
+ assert not sends and pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
  field.fill('One');assert field.bounding_box()['height']<=initial+2
  field.press('End');field.press('Enter');field.press('T')
  assert field.input_value()=='One\nT' and not sends
