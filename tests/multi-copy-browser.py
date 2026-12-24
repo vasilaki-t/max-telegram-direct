@@ -101,5 +101,14 @@ with sync_playwright() as p:
  pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
  meta.click();pg.wait_for_function('()=>copied.length===2')
  assert pg.evaluate('()=>copied[1]')==data and pg.locator('#selection-bar').is_hidden()
+ # A single explicit metadata-copy action uses the same honest format;
+ # absent timestamps/authors stay unknown rather than inferred.
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="copy-meta"]').click()
+ pg.wait_for_function('()=>copied.length===3')
+ assert pg.evaluate('()=>copied[2]')==data.split('\n\n')[0]
+ assert pg.locator('#copy-status').inner_text()=='Сообщение с датой и автором скопировано.'
+ pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="copy-meta"]').click()
+ pg.wait_for_function('()=>copied.length===4')
+ assert pg.evaluate('()=>copied[3]')=='[Дата не указана] Вы\nSecond text'
  assert '/api/dialogs/1/send' not in calls and not errors, errors
  print(w,'selection, exact chronological copy, repaint, cancel, chat cleanup, no sending pass');b.close()
