@@ -1635,11 +1635,11 @@ function fallbackCopy(text,parent=document.body){
   catch{return false;}
   finally{helper.remove();if(focused?.isConnected)focused.focus({preventScroll:true});}
 }
-async function copyMessage(button,withMeta=false){
+async function copyMessage(button,withMeta=false,fragment=""){
   if(phase!=="linked"||!peer||el("privacy-cover").open)return;
   const m=rows.find(row=>String(row.id)===button.dataset.copy);
-  if(!m?.text)return;
-  const value=withMeta?messageTranscriptValue(m):m.text,success=withMeta?"Сообщение с датой и автором скопировано.":"Текст скопирован.";
+  if(!m?.text||fragment&&!m.text.includes(fragment))return;
+  const value=fragment|| (withMeta?messageTranscriptValue(m):m.text),success=fragment?"Фрагмент скопирован.":withMeta?"Сообщение с датой и автором скопировано.":"Текст скопирован.";
   const epoch=sessionEpoch,seq=chatSeq,coverEpoch=privacyEpoch;let copied=false;
   button.disabled=true;
   try{
@@ -1708,7 +1708,7 @@ function openMessageMenu(id){
   const action=(kind,label)=>{const b=node("button",label,"quiet");b.type="button";b.dataset.messageAction=kind;root.append(b);return b;};
   action("bookmark",messageBookmarks.has(bookmarkKey(id))?"☆ Убрать закладку":"★ Закладка до выхода");
   if(authorKey(m))action("author","Сообщения этого автора");
-  if(m.text){action("copy","⧉ Копировать текст");action("copy-meta","⧉ Копировать с датой и автором");const links=messageUrls(id);if(links.length)action("copy-urls",links.length===1?"⧉ Копировать ссылку":"⧉ Копировать ссылки ("+links.length+")");action("quote","❝ Вставить цитату текстом");if(fragment)action("quote-fragment","❝ Цитата выделенного");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
+  if(m.text){action("copy","⧉ Копировать текст");action("copy-meta","⧉ Копировать с датой и автором");if(fragment)action("copy-fragment","⧉ Копировать выделенное");const links=messageUrls(id);if(links.length)action("copy-urls",links.length===1?"⧉ Копировать ссылку":"⧉ Копировать ссылки ("+links.length+")");action("quote","❝ Вставить цитату текстом");if(fragment)action("quote-fragment","❝ Цитата выделенного");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
   for(const [selector,label] of messageMenuMedia){const b=entry.querySelector(selector);if(b&&!b.disabled)action(selector,label);}
   if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
   messageMenu={id,epoch:sessionEpoch,seq:chatSeq,fragment,source:fragment?m.text:""};el("message-actions").showModal();root.firstElementChild.focus();
@@ -1741,6 +1741,12 @@ function messageMenuAction(e){
   if(kind==="author"&&authorKey(m)){closeMessageMenu(false);searchMessageAuthor(id);return;}
   if(kind==="bookmark"){closeMessageMenu(false);toggleBookmark(id);renderMessages({anchor:true});messageEntry(id)?.querySelector("[data-message-menu]")?.focus({preventScroll:true});return;}
   if((kind==="copy"||kind==="copy-meta")&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b,kind==="copy-meta");return;}
+  if(kind==="copy-fragment"){
+    closeMessageMenu();
+    if(saved.fragment&&saved.source===m.text&&!el("privacy-cover").open){b.dataset.copy=id;void copyMessage(b,false,saved.fragment);}
+    else notice("Выделенный фрагмент изменился. Выберите его ещё раз.");
+    return;
+  }
   if(kind==="copy-urls"){closeMessageMenu();void copyMessageUrls(id);return;}
   if(kind==="quote"&&m.text){closeMessageMenu(false);insertPlainQuote(m);return;}
   if(kind==="quote-fragment"){

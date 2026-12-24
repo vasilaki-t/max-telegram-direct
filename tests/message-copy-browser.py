@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-calls=[];older_calls=[];state={"earlier":False,"missing_two":False}
+calls=[];older_calls=[];state={"earlier":False,"missing_two":False,"edited_one":False}
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -19,6 +19,7 @@ def mock(route):
   if len(older_calls)==1:return route.fulfill(status=503,body='{}',headers=headers,content_type='application/json')
   return route.fulfill(status=200,body=json.dumps({'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False}],'older':False}),headers=headers,content_type='application/json')
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0},{'id':'2','title':'Other','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/dialogs/2/history':{'messages':[{'id':1,'text':'Other message','out':False}],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path=='/api/dialogs/1/history' and state['edited_one'] and not u.query:vals[path]['messages'][0]['text']='Changed synthetic message'
  if path=='/api/dialogs/1/history' and state['missing_two'] and not u.query:vals[path]['messages']=[m for m in vals[path]['messages'] if m['id']!=2]
  if path=='/api/dialogs/1/history' and state['earlier'] and not u.query:vals[path]['messages']=vals[path]['messages'][2:];vals[path]['older']=True
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
@@ -68,11 +69,24 @@ with sync_playwright() as p:
  # Quote a literal selected part of this message, not the rest.
  pg.evaluate('()=>{const n=messageEntry("1").querySelector(".message-text").firstChild,r=document.createRange();r.setStart(n,6);r.setEnd(n,14);getSelection().removeAllRanges();getSelection().addRange(r);}')
  assert pg.evaluate('()=>messageSelectedFragment("1")')=='<script>'
+ pg.evaluate('()=>{window.fragmentCopies=[];window.previousClipboard=navigator.clipboard;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>fragmentCopies.push(t)}})}')
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="copy-fragment"]').click()
+ pg.wait_for_function('()=>fragmentCopies.length===1')
+ assert pg.evaluate('()=>fragmentCopies')==['<script>'] and field.input_value()=='' and pg.locator('#copy-status').inner_text()=='Фрагмент скопирован.'
+ # If sync changes the source after opening the action menu, stale
+ # selection cannot trigger a clipboard write.
+ pg.evaluate('()=>{const n=messageEntry("1").querySelector(".message-text").firstChild,r=document.createRange();r.setStart(n,6);r.setEnd(n,14);getSelection().removeAllRanges();getSelection().addRange(r);}')
+ pg.locator('[data-message-menu="1"]').click();state['edited_one']=True;pg.evaluate('()=>fetchHistory("latest")')
+ pg.locator('[data-message-action="copy-fragment"]').click()
+ assert pg.evaluate('()=>fragmentCopies')==['<script>']
+ pg.get_by_text('Выделенный фрагмент изменился',exact=False).wait_for()
+ state['edited_one']=False;pg.evaluate('()=>fetchHistory("latest")')
+ pg.evaluate('()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:previousClipboard});const n=messageEntry("1").querySelector(".message-text").firstChild,r=document.createRange();r.setStart(n,6);r.setEnd(n,14);getSelection().removeAllRanges();getSelection().addRange(r);}')
  pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="quote-fragment"]').click()
  assert field.input_value()=='> <script>\n\n' and pg.locator('#write script').count()==0
  pg.locator('#draft-undo-insert').click();assert field.input_value()==''
  pg.evaluate('()=>{const n=messageEntry("1").querySelector(".message-text").firstChild,r=document.createRange();r.setStart(n,6);r.setEnd(n,14);getSelection().removeAllRanges();getSelection().addRange(r);}')
- pg.locator('[data-message-menu="2"]').click();assert pg.locator('[data-message-action="quote-fragment"]').count()==0
+ pg.locator('[data-message-menu="2"]').click();assert pg.locator('[data-message-action="quote-fragment"]').count()==0 and pg.locator('[data-message-action="copy-fragment"]').count()==0
  pg.keyboard.press('Escape');pg.evaluate('()=>getSelection().removeAllRanges()')
  # Long touch opens only on stationary release, never executes actions.
  def touch_event(kind,x=12,y=15,pointer=11,primary=True):
