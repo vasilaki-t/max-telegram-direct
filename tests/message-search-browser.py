@@ -66,6 +66,9 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='50'
  pg.keyboard.press('End');pg.keyboard.press('Enter');assert pg.locator('#message-results').is_hidden()
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
+ assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='3'
+ pg.keyboard.press('Shift+F10');assert pg.locator('#message-actions').is_visible()
+ pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  pg.locator('#message-query').fill('café елка')
  assert pg.locator('[data-message-id="12"] .message-text mark').inner_text()=='Cafe\u0301 ёЛка'
  pg.locator('#message-query').fill('before https://example.org/a after')

@@ -87,6 +87,9 @@ with sync_playwright() as p:
  query.fill('');query.press('Enter');assert pg.locator('#media-browser').is_visible()
  query.fill('demo.pdf');query.press('Enter');assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="2"]').evaluate('(n)=>n.classList.contains("media-jump")')
+ assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='2'
+ pg.keyboard.press('Shift+F10');assert pg.locator('#message-actions').is_visible()
+ pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  assert not any('/file/' in path for path in calls)
  pg.locator('#chat-media').click()
 

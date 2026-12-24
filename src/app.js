@@ -2239,7 +2239,10 @@ function openMessageResults(){
 function chooseMessageResult(e){
   const id=e.target.closest("[data-search-result]")?.dataset.searchResult,s=messageResultSession;
   if(!id||!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||!messageMatches.includes(id)||!rows.some(m=>String(m.id)===id))return;
-  closeMessageResults(false);messageMatch=id;updateMessageSearch(true);el("message-results-open").focus({preventScroll:true});
+  closeMessageResults(false);messageMatch=id;updateMessageSearch(true);
+  // Selecting a result puts keyboard focus on the actual message action,
+  // not back on the search toolbar far from the reading position.
+  (messageEntry(id)?.querySelector("[data-message-menu]")||el("timeline")).focus({preventScroll:true});
 }
 function searchMessageAuthor(id){
   if(!peer||phase!=="linked"||el("privacy-cover").open)return;
@@ -2994,7 +2997,7 @@ el("media-list").addEventListener("click",e=>{
     const catalog=kind==="file"?null:{epoch:sessionEpoch,seq:chatSeq,peer,id,filter:mediaFilter,query:el("media-query").value,month:el("media-month").value,order:el("media-order").value};
     jumpToMediaMessage(id);target.focus({preventScroll:true});void downloadAttachment(target,catalog);return;
   }
-  const b=e.target.closest("[data-media-message]");if(b)jumpToMediaMessage(b.dataset.mediaMessage);
+  const b=e.target.closest("[data-media-message]");if(b){const target=jumpToMediaMessage(b.dataset.mediaMessage);if(target)(target.querySelector("[data-message-menu]")||el("timeline")).focus({preventScroll:true});}
 });
 function clearPhotoPan(){
   const stage=el("photo-stage"),p=photoPan;photoPan=null;stage.classList.remove("panning");
