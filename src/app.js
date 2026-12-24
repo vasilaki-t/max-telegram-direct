@@ -522,7 +522,7 @@ async function processPictures(){
     while(pictureJobs.size){
       const [key,job]=pictureJobs.entries().next().value;
       if(!Array.from(job.targets).some(target=>target.isConnected&&target.getClientRects().length)){
-        pictureJobs.delete(key);continue;
+        pictureJobs.delete(key);if(el("media-browser").open)paintMediaBrowser();continue;
       }
       const epoch=pictureEpoch,controller=new AbortController();pictureController=controller;
       const timer=setTimeout(()=>controller.abort(),25000);
@@ -555,6 +555,7 @@ async function processPictures(){
       }catch{if(recover())break;}finally{
         clearTimeout(timer);pictureController=null;
         if(!keepJob&&pictureJobs.get(key)===job)pictureJobs.delete(key);
+        if(el("media-browser").open)paintMediaBrowser();
       }
     }
   }finally{pictureWorker=false;}
@@ -1543,9 +1544,11 @@ function mediaRecords(){
       else if(videoExtension(m.media.label))categories.push("video");
     }
     if(links?.length)categories.push("link");
+    const key=m.media?.image_id?"photo:"+peer+":"+m.id+":"+m.media.image_id:"";
+    const photoState=!key?"":pictureCache.get(key)?"ready":pictureCache.has(key)?"unavailable":pictureJobs.has(key)?"loading":"missing";
     const label=m.media?.label||(m.media?.image_id?"Фото":m.media?"Вложение":links?.[0]?.textContent||"");
     const date=m.at?new Date(m.at):null;
-    return {id:String(m.id),categories,label,photoKey:m.media?.image_id&&pictureCache.get("photo:"+peer+":"+m.id+":"+m.media.image_id)?"photo:"+peer+":"+m.id+":"+m.media.image_id:"",links:Array.from(links||[],n=>({href:n.href,label:n.textContent})),download:!!m.media?.download,preview:m.media?.download?(audioExtension(label)?"audio":videoExtension(label)?"video":textExtension(label)?"text-preview":!m.media.label||normalizeChatSearch(m.media.label)==="вложение"?"media-preview":""):"",day:localDay(date)?dayFormat.format(date):"",month:localDay(date)?localDay(date).slice(0,-3):"unknown",monthLabel:localDay(date)?mediaMonthFormat.format(date):"Без даты",searchText:[label,m.text,m.sender_name,...Array.from(links||[],n=>n.textContent)].filter(Boolean).join(" ")};
+    return {id:String(m.id),categories,label,photoKey:photoState==="ready"?key:"",photoState,links:Array.from(links||[],n=>({href:n.href,label:n.textContent})),download:!!m.media?.download,preview:m.media?.download?(audioExtension(label)?"audio":videoExtension(label)?"video":textExtension(label)?"text-preview":!m.media.label||normalizeChatSearch(m.media.label)==="вложение"?"media-preview":""):"",day:localDay(date)?dayFormat.format(date):"",month:localDay(date)?localDay(date).slice(0,-3):"unknown",monthLabel:localDay(date)?mediaMonthFormat.format(date):"Без даты",searchText:[label,m.text,m.sender_name,...Array.from(links||[],n=>n.textContent)].filter(Boolean).join(" ")};
   }).filter(item=>item.categories.length).reverse();
 }
 function paintMediaMonths(records){
@@ -1618,7 +1621,7 @@ function paintMediaBrowser(){
   const records=mediaRecords(),month=paintMediaMonths(records);
   const items=records.filter(item=>(month==="all"||item.month===month)&&(!term||term.split(/\s+/).every(word=>normalizeChatSearch(item.searchText).includes(word))));
   const matches=items.filter(item=>mediaFilter==="all"||item.categories.includes(mediaFilter));
-  const key=JSON.stringify([mediaFilter,term,month,items,!!downloadTask]);if(key===mediaRenderKey){paintMediaBulkCopy();return;}mediaRenderKey=key;
+  const key=JSON.stringify([mediaFilter,term,month,items,!!downloadTask,navigator.onLine]);if(key===mediaRenderKey){paintMediaBulkCopy();return;}mediaRenderKey=key;
   for(const b of el("media-filters").querySelectorAll("[data-media-filter]")){
     const f=b.dataset.mediaFilter, count=f==="all"?items.length:items.filter(item=>item.categories.includes(f)).length;
     const name={all:"Все",photo:"Фото",file:"Файлы",link:"Ссылки",audio:"Аудио",video:"Видео"}[f];
@@ -1633,10 +1636,15 @@ function paintMediaBrowser(){
     const type=item.categories.map(x=>({photo:"Фото",file:"Вложение",link:"Ссылка",audio:"Аудио",video:"Видео"})[x]).join(" · ");
     if(mediaFilter==="photo"&&!item.photoKey){
       const preview=node("span",undefined,"catalog-photo");
-      preview.append(node("span","Фото ещё не загружено","catalog-photo-fallback"));b.append(preview);
+      preview.append(node("span",item.photoState==="unavailable"?"Превью недоступно":item.photoState==="loading"?"Загружаем превью…":"Фото ещё не загружено","catalog-photo-fallback"));b.append(preview);
     }
     b.append(node("strong",item.label||type),node("small",[type,item.day].filter(Boolean).join(" · ")));
     li.append(b);
+    if(mediaFilter==="photo"&&!item.photoKey&&item.photoState!=="unavailable"){
+      const actions=node("div",undefined,"catalog-actions"),load=node("button",item.photoState==="loading"?"Загрузка…":"Загрузить превью","quiet");
+      load.type="button";load.dataset.catalogAction="photo-load";load.dataset.catalogId=item.id;load.disabled=item.photoState==="loading"||navigator.onLine===false;
+      load.setAttribute("aria-label","Загрузить превью "+item.label);load.setAttribute("aria-busy",String(item.photoState==="loading"));actions.append(load);li.append(actions);
+    }
     if(item.photoKey){
       const actions=node("div",undefined,"catalog-actions"),photo=node("button","▣ Открыть фото","quiet");
       photo.type="button";photo.dataset.catalogAction="photo";photo.dataset.catalogId=item.id;
@@ -2624,6 +2632,12 @@ el("media-list").addEventListener("click",e=>{
   if(action){
     if(action.disabled||!peer||phase!=="linked")return;
     const kind=action.dataset.catalogAction;
+    if(kind==="photo-load"){
+      if(!el("media-browser").open||el("privacy-cover").open||navigator.onLine===false)return;
+      const item=mediaRecords().find(m=>m.id===action.dataset.catalogId),target=messageEntry(action.dataset.catalogId)?.querySelector(".photo-preview");
+      if(item?.photoState!=="missing"||!target)return;
+      queuePicture(target);paintMediaBrowser();return;
+    }
     if(kind==="photo"){
       const item=mediaRecords().find(m=>m.id===action.dataset.catalogId);
       if(!item?.photoKey||!pictureCache.get(item.photoKey))return;
@@ -2828,8 +2842,8 @@ async function checkConnection(){
   finally{if(epoch===sessionEpoch){bg=false;paintSync();if(phase==="linked"&&!lastSync)void refreshLinked(true,true);}}
 }
 el("check-connection").addEventListener("click",()=>void checkConnection());
-window.addEventListener("offline",paintSync);
-window.addEventListener("online",()=>{paintSync();if(phase==="linked"){void refreshLinked(true);void processPictures();}else void checkConnection();});
+window.addEventListener("offline",()=>{paintSync();paintMediaBrowser();});
+window.addEventListener("online",()=>{paintSync();paintMediaBrowser();if(phase==="linked"){void refreshLinked(true);void processPictures();}else void checkConnection();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelMessagePress();if(privacyAuto&&phase==="linked")hideScreen();return;}if(!document.hidden){if(phase==="qr")paintQrClock();if(phase==="linked")void refreshLinked(true);else void checkConnection();}});
 setInterval(async()=>{
   if(phase==="linked"){paintSync();if(!document.hidden)await refreshLinked();return;}

@@ -6,6 +6,8 @@ from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
 calls=[];older_chat=[False];fail_older=[True]
 import io,wave
+from PIL import Image
+preview=io.BytesIO();Image.new('RGB',(24,24),'#225577').save(preview,format='JPEG');jpeg=preview.getvalue()
 f=io.BytesIO()
 with wave.open(f,'wb') as a:a.setnchannels(1);a.setsampwidth(2);a.setframerate(8000);a.writeframes(bytes(16000))
 wav=f.getvalue()
@@ -27,11 +29,12 @@ def mock(route):
   vals[path]={'messages':[{'id':41,'at':'2026-11-15T12:00:00Z','text':'latest file','media':{'label':'latest.pdf','download':True}}],'older':True}
  if path.endswith('/file/2'):return route.fulfill(status=200,body=b'%PDF-synthetic',headers={**headers,'Content-Type':'application/octet-stream'})
  if path.endswith('/file/5'):return route.fulfill(status=200,body=wav,headers={**headers,'Content-Type':'application/octet-stream','Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=sample.wav'})
- if path.endswith('/photo/1'):return route.fulfill(status=404,headers=headers)
+ if path.endswith('/photo/1'):return route.fulfill(status=200,body=jpeg,headers={**headers,'Content-Type':'image/jpeg'})
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True).new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
+ pg.add_init_script('window.IntersectionObserver=class {observe(){} unobserve(){} disconnect(){}};')
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="4"]').wait_for()
  pg.locator('#room-name').click()
  assert pg.locator('#chat-info').is_visible() and pg.locator('#chat-info-name').inner_text()=='Attachments'
@@ -125,6 +128,10 @@ with sync_playwright() as p:
  popup.value.wait_for_load_state();assert popup.value.url=='https://safe.example/path'
  popup.value.close();assert pg.locator('#media-browser').is_visible()
  pg.locator('[data-media-filter="photo"]').click();assert pg.locator('[data-media-message="1"]').is_visible();assert pg.locator('[data-catalog-action="photo"]').count()==0;assert pg.locator('.catalog-photo-fallback').is_visible() and pg.locator('.catalog-photo img').count()==0
+ assert not any('/photo/' in path for path in calls)
+ pg.locator('[data-catalog-action="photo-load"][data-catalog-id="1"]').click()
+ pg.locator('[data-catalog-action="photo"][data-catalog-id="1"]').wait_for()
+ assert pg.locator('#media-browser').is_visible() and pg.locator('.catalog-photo img').count()==1 and [x for x in calls if '/photo/' in x]==['/api/dialogs/1/photo/1']
  pg.locator('[data-media-message="1"]').click();assert pg.locator('#media-browser').is_hidden()
  assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')
  assert pg.locator('#media-list li').count()==0 and pg.locator('#media-query').input_value()=='' and pg.locator('#media-copy-status').is_hidden()
