@@ -1376,6 +1376,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   messagePress=null;
   if(messageMenu&&!rows.some(m=>String(m.id)===messageMenu.id))closeMessageMenu(false);
   const rail=el("timeline"), root=el("messages"), pos=rail.scrollTop, height=rail.scrollHeight;
+  const focusedMenu=root.dataset.renderedPeer===peer&&root.contains(document.activeElement)?document.activeElement?.dataset?.messageMenu:null;root.dataset.renderedPeer=peer;
   const wasBottom=height-pos-rail.clientHeight<65;
   const anchorNode=anchor?[...root.querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>rail.getBoundingClientRect().top):null;
   const anchorId=anchorNode?.dataset.messageId,anchorOffset=anchorNode?anchorNode.getBoundingClientRect().top-rail.getBoundingClientRect().top:0;
@@ -1429,7 +1430,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     meta.append(stamp);if(messageBookmarks.has(bookmarkKey(String(m.id)))){const mark=node("span","★","message-bookmark-mark");mark.title="Локальная закладка";mark.setAttribute("aria-label","Локальная закладка");meta.append(mark);}
     if(m.text||m.media?.image_id||m.media?.download){
       const menu=node("button","⋯","quiet message-copy");menu.type="button";menu.dataset.messageMenu=String(m.id);
-      menu.title="Действия сообщения";menu.setAttribute("aria-label","Действия сообщения");menu.setAttribute("aria-haspopup","dialog");meta.append(menu);
+      menu.title="Действия сообщения · ↑ ↓, Home, End";menu.setAttribute("aria-label","Действия сообщения");menu.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown Home End ContextMenu Shift+F10");menu.setAttribute("aria-haspopup","dialog");meta.append(menu);
     }
     if(m.text){
       if(selectionMode){const check=node("button","☐","quiet message-select");check.type="button";check.dataset.selectMessage=String(m.id);check.setAttribute("aria-label","Выбрать текст сообщения");check.setAttribute("aria-pressed","false");check.title="Выбрать сообщение · Shift + щелчок — диапазон";meta.append(check);}
@@ -1443,6 +1444,7 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   else rail.scrollTop=anchor?Math.max(0,pos+rail.scrollHeight-height):(forceBottom||wasBottom?rail.scrollHeight:pos);
   if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
   updateMessageSearch(false);paintPhotoViewer();paintDownloadButtons();paintMediaBrowser();paintChatInfo();paintDayPicker();paintSelection();paintBookmarks();
+  if(focusedMenu&&!document.querySelector("dialog[open]")&&!el("privacy-cover").open)(messageEntry(focusedMenu)?.querySelector("[data-message-menu]")||rail).focus({preventScroll:true});
 }
 function fallbackCopy(text,parent=document.body){
   if(el("privacy-cover").open)return false;
@@ -2988,7 +2990,15 @@ el("messages").addEventListener("contextmenu",e=>{
 });
 el("messages").addEventListener("keydown",e=>{
   const menu=e.target.closest("[data-message-menu]");
-  if(menu&&(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10")){e.preventDefault();openMessageMenu(menu.dataset.messageMenu);}
+  if(!menu||e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||!peer||phase!=="linked"||el("privacy-cover").open)return;
+  if(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10"){e.preventDefault();openMessageMenu(menu.dataset.messageMenu);return;}
+  if(e.shiftKey)return;
+  if(e.key==="Escape"){e.preventDefault();el("timeline").focus({preventScroll:true});return;}
+  if(!["ArrowUp","ArrowDown","Home","End"].includes(e.key))return;
+  const buttons=[...el("messages").querySelectorAll("[data-message-menu]")],i=buttons.indexOf(menu);
+  if(i<0)return;e.preventDefault();
+  const next=e.key==="Home"?buttons[0]:e.key==="End"?buttons.at(-1):buttons[Math.max(0,Math.min(buttons.length-1,i+(e.key==="ArrowUp"?-1:1)))];
+  focusDialog(next);
 });
 el("messages").addEventListener("click",async(e)=>{
   const sender=e.target.closest("[data-search-author-message]");if(sender){searchMessageAuthor(sender.dataset.searchAuthorMessage);return;}

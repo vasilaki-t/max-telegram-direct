@@ -13,6 +13,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':str(i),'title':t,'preview':'Test','unread':2 if i in (1,3) else 0} for i,t in enumerate(['Alpha','Beta','Gamma','Delta'],1)]},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path=='/api/dialogs/4/history':vals[path]={'messages':[{'id':1,'text':'First'},{'id':2,'text':'','media':{'label':'No preview','download':False}},{'id':3,'text':'Third'},{'id':4,'text':'Fourth'}],'older':False}
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{'messages':[],'older':False})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
@@ -93,5 +94,19 @@ with sync_playwright() as p:
  pg.keyboard.press('Alt+ArrowDown');assert pg.evaluate('()=>peer==="4"')
  pg.locator('#room-name').click();assert pg.locator('#chat-info-next').is_disabled()
  pg.keyboard.press('Escape')
+ first=pg.locator('[data-message-menu="1"]');first.focus()
+ pg.keyboard.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='3'
+ pg.keyboard.press('End');assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='4'
+ pg.keyboard.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='4'
+ pg.keyboard.press('Home');assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='1'
+ first.dispatch_event('keydown',{'key':'ArrowDown','isComposing':True});assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='1'
+ pg.keyboard.press('ArrowDown');pg.evaluate('()=>renderMessages({anchor:true})')
+ assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='3'
+ pg.keyboard.press('Shift+F10');assert pg.locator('#message-actions').is_visible()
+ pg.keyboard.press('Escape');assert pg.evaluate('()=>document.activeElement.dataset.messageMenu')=='3'
+ pg.keyboard.press('Escape');assert pg.evaluate('()=>document.activeElement.id')=='timeline'
+ pg.locator('[data-message-menu="3"]').focus();pg.evaluate('async()=>{await historyTail;rows=rows.filter(m=>m.id!==3);renderMessages({anchor:true})}')
+ assert pg.evaluate('()=>document.activeElement.id')=='timeline'
+ assert pg.locator('#write').input_value()=='private draft'
  assert not errors,errors
  print(w,'keyboard search, arrow navigation, IME safety and focus restoration passed');b.close()
