@@ -1572,17 +1572,25 @@ async function copyMessageUrls(id){
   const status=copied?(links.length===1?"Ссылка скопирована.":"Скопировано ссылок: "+links.length):"Буфер обмена недоступен.";
   el("copy-status").textContent=status;notice(status);
 }
+function messageSelectedFragment(id){
+  const body=messageEntry(id)?.querySelector(".message-text"),selection=getSelection();
+  if(!body||!selection||selection.rangeCount!==1||selection.isCollapsed)return "";
+  const range=selection.getRangeAt(0);
+  if(!body.contains(range.startContainer)||!body.contains(range.endContainer))return "";
+  const text=range.toString(),source=rows.find(m=>String(m.id)===id)?.text;
+  return text.trim()&&source?.includes(text)&&text!==source?text:"";
+}
 function openMessageMenu(id){
   if(!peer||phase!=="linked"||el("privacy-cover").open)return;
   const m=rows.find(row=>String(row.id)===id),entry=messageEntry(id);if(!m||!entry)return;
-  closeMessageMenu(false);const root=el("message-actions-list");
+  const fragment=messageSelectedFragment(id);closeMessageMenu(false);const root=el("message-actions-list");
   const action=(kind,label)=>{const b=node("button",label,"quiet");b.type="button";b.dataset.messageAction=kind;root.append(b);return b;};
   action("bookmark",messageBookmarks.has(bookmarkKey(id))?"☆ Убрать закладку":"★ Закладка до выхода");
   if(authorKey(m))action("author","Сообщения этого автора");
-  if(m.text){action("copy","⧉ Копировать текст");const links=messageUrls(id);if(links.length)action("copy-urls",links.length===1?"⧉ Копировать ссылку":"⧉ Копировать ссылки ("+links.length+")");action("quote","❝ Вставить цитату текстом");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
+  if(m.text){action("copy","⧉ Копировать текст");const links=messageUrls(id);if(links.length)action("copy-urls",links.length===1?"⧉ Копировать ссылку":"⧉ Копировать ссылки ("+links.length+")");action("quote","❝ Вставить цитату текстом");if(fragment)action("quote-fragment","❝ Цитата выделенного");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
   for(const [selector,label] of messageMenuMedia){const b=entry.querySelector(selector);if(b&&!b.disabled)action(selector,label);}
   if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
-  messageMenu={id,epoch:sessionEpoch,seq:chatSeq};el("message-actions").showModal();root.firstElementChild.focus();
+  messageMenu={id,epoch:sessionEpoch,seq:chatSeq,fragment,source:fragment?m.text:""};el("message-actions").showModal();root.firstElementChild.focus();
 }
 function formatPlainQuote(m){
   const author=m.out?"Вы":String(m.sender_name||"").replace(/[\r\n]+/g," ").trim();
@@ -1614,6 +1622,11 @@ function messageMenuAction(e){
   if(kind==="copy"&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b);return;}
   if(kind==="copy-urls"){closeMessageMenu();void copyMessageUrls(id);return;}
   if(kind==="quote"&&m.text){closeMessageMenu(false);insertPlainQuote(m);return;}
+  if(kind==="quote-fragment"){
+    closeMessageMenu(false);
+    if(saved.fragment&&saved.source===m.text&&!el("privacy-cover").open)insertPlainQuote({...m,text:saved.fragment});
+    else notice("Выделенный фрагмент изменился. Выберите его ещё раз.");return;
+  }
   if(kind==="share"&&m.text){closeMessageMenu();shareMessageText(m.text);return;}
   if(kind==="select"&&m.text){closeMessageMenu();if(!selectionMode)setSelection(true);selectedMessages.add(id);selectionAnchor=id;rangeArmed=false;paintSelection();messageEntry(id)?.querySelector("[data-select-message]")?.focus({preventScroll:true});return;}
   const valid=messageMenuMedia.some(([selector])=>selector===kind),target=valid&&messageEntry(id)?.querySelector(kind);
@@ -3040,6 +3053,10 @@ document.addEventListener("click",e=>{
     e.preventDefault();e.stopImmediatePropagation();
   }
 },true);
+el("messages").addEventListener("pointerdown",e=>{
+  const menu=e.target.closest("[data-message-menu]");
+  if(menu&&e.button===0&&messageSelectedFragment(menu.dataset.messageMenu))e.preventDefault();
+});
 el("messages").addEventListener("contextmenu",e=>{
   const entry=e.target.closest("[data-message-id]");
   if(!entry||e.target.closest("a,button,input,textarea")||getSelection()?.toString())return;

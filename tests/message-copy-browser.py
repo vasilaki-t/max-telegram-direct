@@ -64,7 +64,15 @@ with sync_playwright() as p:
  field.fill('');pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="quote"]').click()
  assert field.input_value()=='Вы:\n> Second text\n\n'
  field.fill('')
-
+ # Quote a literal selected part of this message, not the rest.
+ pg.evaluate('()=>{const n=messageEntry("1").querySelector(".message-text").firstChild,r=document.createRange();r.setStart(n,6);r.setEnd(n,14);getSelection().removeAllRanges();getSelection().addRange(r);}')
+ assert pg.evaluate('()=>messageSelectedFragment("1")')=='<script>'
+ pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="quote-fragment"]').click()
+ assert field.input_value()=='> <script>\n\n' and pg.locator('#write script').count()==0
+ pg.locator('#draft-undo-insert').click();assert field.input_value()==''
+ pg.evaluate('()=>{const n=messageEntry("1").querySelector(".message-text").firstChild,r=document.createRange();r.setStart(n,6);r.setEnd(n,14);getSelection().removeAllRanges();getSelection().addRange(r);}')
+ pg.locator('[data-message-menu="2"]').click();assert pg.locator('[data-message-action="quote-fragment"]').count()==0
+ pg.keyboard.press('Escape');pg.evaluate('()=>getSelection().removeAllRanges()')
  # Long touch opens only on stationary release, never executes actions.
  def touch_event(kind,x=12,y=15,pointer=11,primary=True):
   pg.locator('[data-message-id="1"] .message-text').evaluate('(n,v)=>n.dispatchEvent(new PointerEvent(v.kind,{bubbles:true,pointerType:"touch",isPrimary:v.primary,pointerId:v.pointer,clientX:v.x,clientY:v.y}))',dict(kind=kind,x=x,y=y,pointer=pointer,primary=primary))
