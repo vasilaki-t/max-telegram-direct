@@ -1132,7 +1132,8 @@ function renderMessages({anchor=false,forceBottom=false}={}){
     const showSender=!!(!m.out&&!grouped&&m.sender_name&&(peer.startsWith("-")||m.sender!==peer));
     if(showSender){
       let hash=0;for(const c of m.sender)hash=(hash*31+c.charCodeAt(0))>>>0;
-      const title=node("div",m.sender_name,"message-sender"+(m.sender?" sender-"+hash%6:""));
+      const title=node(m.sender?"button":"div",m.sender_name,"message-sender"+(m.sender?" sender-"+hash%6:""));
+      if(m.sender){title.type="button";title.dataset.searchAuthorMessage=String(m.id);title.setAttribute("aria-label","Фильтр автора: "+m.sender_name);title.title="Найти загруженные сообщения этого автора";}
       title.dir="auto";entry.append(title);
     }
     if(m.media?.image_id)entry.append(photoPreview(m));
@@ -1226,6 +1227,7 @@ function openMessageMenu(id){
   closeMessageMenu(false);const root=el("message-actions-list");
   const action=(kind,label)=>{const b=node("button",label,"quiet");b.type="button";b.dataset.messageAction=kind;root.append(b);return b;};
   action("bookmark",messageBookmarks.has(bookmarkKey(id))?"☆ Убрать закладку":"★ Закладка до выхода");
+  if(authorKey(m))action("author","Сообщения этого автора");
   if(m.text){action("copy","⧉ Копировать текст");action("quote","❝ Вставить цитату текстом");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
   for(const [selector,label] of messageMenuMedia){const b=entry.querySelector(selector);if(b&&!b.disabled)action(selector,label);}
   if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
@@ -1256,6 +1258,7 @@ function messageMenuAction(e){
   if(epoch!==sessionEpoch||seq!==chatSeq||!peer||phase!=="linked"){closeMessageMenu(false);return;}
   const m=rows.find(row=>String(row.id)===id);
   if(!m){closeMessageMenu(false);return;}
+  if(kind==="author"&&authorKey(m)){closeMessageMenu(false);searchMessageAuthor(id);return;}
   if(kind==="bookmark"){closeMessageMenu(false);toggleBookmark(id);renderMessages({anchor:true});messageEntry(id)?.querySelector("[data-message-menu]")?.focus({preventScroll:true});return;}
   if(kind==="copy"&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b);return;}
   if(kind==="quote"&&m.text){closeMessageMenu(false);insertPlainQuote(m);return;}
@@ -1704,6 +1707,15 @@ function chooseMessageResult(e){
   const id=e.target.closest("[data-search-result]")?.dataset.searchResult,s=messageResultSession;
   if(!id||!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||!messageMatches.includes(id)||!rows.some(m=>String(m.id)===id))return;
   closeMessageResults(false);messageMatch=id;updateMessageSearch(true);el("message-results-open").focus({preventScroll:true});
+}
+function searchMessageAuthor(id){
+  if(!peer||phase!=="linked"||el("privacy-cover").open)return;
+  const m=rows.find(row=>String(row.id)===id),key=m&&authorKey(m);
+  if(!key)return;
+  if(el("message-search").hidden)openMessageSearch();
+  paintSearchAuthors();const field=el("message-author");
+  if(![...field.options].some(o=>o.value===key))return;
+  field.value=key;searchScan=null;searchScanResult="";messageMatch=id;updateMessageSearch(true);el("message-query").focus({preventScroll:true});
 }
 function authorKey(m){return m.out?"self":m.sender?"id:"+m.sender:"";}
 function paintSearchAuthors(){
@@ -2473,6 +2485,7 @@ el("messages").addEventListener("keydown",e=>{
   if(menu&&(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10")){e.preventDefault();openMessageMenu(menu.dataset.messageMenu);}
 });
 el("messages").addEventListener("click",async(e)=>{
+  const sender=e.target.closest("[data-search-author-message]");if(sender){searchMessageAuthor(sender.dataset.searchAuthorMessage);return;}
   const day=e.target.closest("[data-day-jump]");if(day){openDayPicker(day.dataset.dayJump);return;}
   const menu=e.target.closest("[data-message-menu]");if(menu){openMessageMenu(menu.dataset.messageMenu);return;}
   const choice=e.target.closest("[data-select-message]");if(choice){

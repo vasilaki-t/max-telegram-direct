@@ -66,6 +66,19 @@ with sync_playwright() as p:
  assert pg.locator('[data-message-id="1"] .message-sender').inner_text()=='Same Name'
  assert pg.locator('[data-message-id="2"] .message-sender').count()==0
  assert pg.locator('[data-message-id="1"] .message-sender').evaluate('(n)=>n.nextElementSibling.classList.contains("message-text")')
+ sender=pg.locator('[data-message-id="1"] [data-search-author-message]')
+ assert sender.count()==1 and pg.locator('[data-message-id="4"] [data-search-author-message]').count()==0
+ sender.click();assert pg.locator('#message-search').is_visible() and pg.locator('#message-author').input_value()=='id:1'
+ assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(x=>x.dataset.messageId)')==['1','2']
+ assert pg.locator('.message-match-current').get_attribute('data-message-id')=='1'
+ pg.locator('#message-query').fill('Message')
+ pg.locator('[data-message-id="9"] [data-search-author-message]').click()
+ assert pg.locator('#message-author').input_value()=='id:3' and pg.locator('#message-query').input_value()=='Message'
+ assert pg.locator('.message-match').evaluate_all('(xs)=>xs.map(x=>x.dataset.messageId)')==['9','10']
+ pg.locator('#message-close').click();pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="author"]').click()
+ assert pg.locator('#message-author').input_value()=='id:1' and pg.locator('.message-match').count()==2
+ pg.locator('#message-close').click()
+
  assert pg.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
  assert not errors,errors
  print(w,'identity-safe visual groups, unread boundary, preserved attribution and copy controls pass');b.close()
