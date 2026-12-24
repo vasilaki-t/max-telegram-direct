@@ -18,7 +18,7 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  calls.append(path)
- vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'at':'2026-10-15T12:00:00Z','text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'at':'2026-10-16T12:00:00Z','text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'at':'2026-11-15T12:00:00Z','text':'Link https://safe.example/path and https://another.example/long?x=2. javascript:alert(1)'},{'id':4,'text':'Plain text javascript:alert(9)'},{'id':5,'at':'2026-11-16T12:00:00Z','text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Attachments','preview':'Old','unread':0},{'id':'2','title':'Other','preview':'Test','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'at':'2026-10-15T12:00:00Z','text':'Photo caption','media':{'image_id':'p1','label':'Photo A'}},{'id':2,'at':'2026-10-16T12:00:00Z','text':'File caption','media':{'label':'demo.pdf','download':True}},{'id':3,'at':'2026-11-15T12:00:00Z','text':'Link https://safe.example/path and https://another.example/long?x=2. https://safe.example/path javascript:alert(1)'},{'id':4,'text':'Plain text javascript:alert(9)'},{'id':5,'at':'2026-11-16T12:00:00Z','text':'Voice note','media':{'label':'report.ogg','download':True}},{'id':6,'text':'Video sample','media':{'label':'clip.webm','download':True}}], 'older':False},'/api/dialogs/2/history':{'messages':[],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
  if path=='/api/dialogs/2/history' and older_chat[0]:
   if u.query=='before=41':
    calls.append('before=41')
@@ -35,7 +35,7 @@ with sync_playwright() as p:
  pg.goto('http://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="4"]').wait_for()
  pg.locator('#room-name').click()
  assert pg.locator('#chat-info').is_visible() and pg.locator('#chat-info-name').inner_text()=='Attachments'
- assert pg.locator('#chat-info-stats dd').all_inner_texts()==['0','6','1','3','2','1','1']
+ assert pg.locator('#chat-info-stats dd').all_inner_texts()==['0','6','1','3','3','1','1']
  direct=pg.locator('[data-chat-media-kind="audio"]');direct.focus()
  pg.evaluate('()=>paintChatInfo()');assert pg.evaluate('()=>document.activeElement.dataset.chatMediaKind')=='audio'
  direct.click();assert pg.locator('#media-browser').is_visible() and pg.locator('[data-media-filter="audio"]').get_attribute('aria-pressed')=='true'
@@ -52,7 +52,7 @@ with sync_playwright() as p:
  q.fill('');pg.locator('#message-results-open').click();assert pg.locator('[data-search-result="1"]').is_visible();pg.locator('[data-search-result="1"]').click()
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='1'
  kind.select_option('link');q.fill('javascript');assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
- assert pg.locator('[data-message-id="3"] a').count()==2
+ assert pg.locator('[data-message-id="3"] a').count()==3
  pg.locator('#message-close').click();assert kind.input_value()=='all' and q.input_value()==''
 
  pg.locator('#room-avatar').click();assert pg.locator('#chat-info').is_visible()
@@ -90,22 +90,35 @@ with sync_playwright() as p:
  assert pg.locator('[data-media-message]').count()==3 and pg.locator('[data-media-message="2"]').is_visible()
  pg.locator('[data-media-filter="link"]').click();assert pg.locator('[data-media-message="3"]').is_visible()
  links=pg.locator('#media-list .catalog-link')
- assert links.count()==2 and links.nth(0).get_attribute('href')=='https://safe.example/path'
+ assert links.count()==3 and links.nth(0).get_attribute('href')=='https://safe.example/path'
  assert links.nth(1).get_attribute('href')=='https://another.example/long?x=2'
  assert links.nth(0).get_attribute('target')=='_blank' and links.nth(0).get_attribute('rel')=='noopener noreferrer'
  assert links.nth(0).get_attribute('referrerpolicy')=='no-referrer'
  pg.evaluate('()=>{window.linkCopies=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>linkCopies.push(t)}})}')
+ assert pg.locator('#media-copy-all-links').inner_text()=='Копировать ссылки (2)'
+ pg.locator('#media-copy-all-links').click();assert pg.evaluate('()=>linkCopies')==['https://safe.example/path\nhttps://another.example/long?x=2']
+ assert pg.locator('#media-copy-status').inner_text()=='Скопировано ссылок: 2'
+ pg.evaluate('()=>linkCopies.length=0')
+ pg.locator('#media-query').fill('no match');assert pg.locator('#media-copy-all-links').is_hidden()
+ pg.locator('#media-query').fill('')
  pg.locator('[data-catalog-copy-link="3:1"]').click();assert pg.evaluate('()=>linkCopies')==['https://another.example/long?x=2']
  assert pg.locator('#media-copy-status').inner_text()=='Ссылка скопирована.'
  pg.evaluate('()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("deny")}}});document.execCommand=(n)=>{linkCopies.push(document.activeElement.value);return n==="copy"}}')
  pg.locator('[data-catalog-copy-link="3:0"]').click();assert pg.evaluate('()=>linkCopies.at(-1)')=='https://safe.example/path'
  assert pg.locator('.clipboard-helper').count()==0
+ pg.locator('#media-copy-all-links').click();assert pg.evaluate('()=>linkCopies.at(-1)')=='https://safe.example/path\nhttps://another.example/long?x=2'
+ pg.evaluate('()=>linkCopies.pop()')
+
  pg.evaluate('()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:()=>new Promise((_,reject)=>window.rejectLinkCopy=reject)}})}')
  pg.locator('[data-catalog-copy-link="3:0"]').click();pg.locator('#media-browser-close').click()
  pg.locator('#chat-media').click();pg.locator('[data-media-filter="link"]').click()
  pg.evaluate('()=>rejectLinkCopy(Error("late denied"))')
  assert pg.locator('#media-copy-status').is_hidden() and pg.evaluate('()=>linkCopies.length===2')
  assert pg.locator('#media-browser').is_visible()
+ pg.locator('#media-copy-all-links').click();pg.locator('#media-query').fill('no match')
+ pg.evaluate('()=>rejectLinkCopy(Error("late bulk denied"))')
+ assert pg.locator('#media-copy-all-links').is_hidden() and pg.locator('#media-copy-status').is_hidden() and pg.evaluate('()=>linkCopies.length===2')
+ pg.locator('#media-query').fill('')
  # A real click opens only the explicitly chosen link; intercept the popup on the test context.
  pg.context.route('https://safe.example/**',lambda route:route.fulfill(status=200,body='synthetic destination'))
  with pg.expect_popup() as popup:links.nth(0).click()
