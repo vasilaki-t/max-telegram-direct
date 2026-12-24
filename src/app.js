@@ -1063,7 +1063,7 @@ function globalSearchCurrent(s){return !!s&&globalMessageSession===s&&s.epoch===
 function closeGlobalMessageSearch(restore=true){
   const s=globalMessageSession;globalMessageSession=null;s?.controller?.abort();
   if(el("global-message-search").open)el("global-message-search").close();
-  el("global-message-query").value="";el("global-message-scope").value="recent";el("global-message-scope-count").textContent="";el("global-message-results").replaceChildren();el("global-message-status").textContent="";el("global-message-run").disabled=true;el("global-message-run").textContent="Найти";
+  el("global-message-query").value="";el("global-message-scope").value="recent";el("global-message-scope-count").textContent="";el("global-message-results").replaceChildren();el("global-result-chat").replaceChildren();show("global-result-chat-label",false);el("global-message-status").textContent="";el("global-message-run").disabled=true;el("global-message-run").textContent="Найти";
   if(restore&&phase==="linked"){
     const target=s?.fromChat&&peer===s.fromChat?el("room-name"):el("global-message-open");
     if(target.getClientRects().length)target.focus({preventScroll:true});
@@ -1074,6 +1074,17 @@ function globalSearchTargets(){
   const list=mode==="visible"?dialogButtons().map(b=>dialogs.find(d=>d.id===b.dataset.peer)).filter(Boolean):dialogs.filter(d=>mode==="recent"||mode==="favorite"&&favorites.has(d.id));
   return list.slice(0,5).map(d=>({id:d.id,title:d.title}));
 }
+function globalResultChatFilter(results){
+  const select=el("global-result-chat"),counts=new Map();
+  for(const x of results){const v=counts.get(x.peer)||{title:x.title,count:0};v.count++;counts.set(x.peer,v);}
+  const before=select.value,options=[["all","Все результаты ("+results.length+")"],...[...counts].map(([id,x])=>[id,x.title+" ("+x.count+")"])];
+  if(JSON.stringify([...select.options].map(o=>[o.value,o.textContent]))!==JSON.stringify(options)){
+    select.replaceChildren(...options.map(([id,label])=>{const o=node("option",label);o.value=id;return o;}));
+  }
+  show("global-result-chat-label",counts.size>1);
+  select.value=counts.size>1&&counts.has(before)?before:"all";
+  return select.value;
+}
 function paintGlobalMessageSearch(){
   const s=globalMessageSession,b=el("global-message-run");
   if(!s||!globalSearchCurrent(s))return;
@@ -1082,13 +1093,13 @@ function paintGlobalMessageSearch(){
   b.disabled=!s.running&&(!normalizeChatSearch(el("global-message-query").value)||navigator.onLine===false||Date.now()<blockedUntil||!targets.length);
   b.setAttribute("aria-busy",String(s.running));
   el("global-message-status").textContent=s.status;
-  const root=el("global-message-results");
+  const root=el("global-message-results"),chat=globalResultChatFilter(s.results);
   // Dialog synchronization must not replace a result under a pointer or
   // reset the reading position while the user inspects completed results.
-  if(s.paintedResults===s.results&&s.paintedCount===s.results.length)return;
-  s.paintedResults=s.results;s.paintedCount=s.results.length;
+  if(s.paintedResults===s.results&&s.paintedCount===s.results.length&&s.paintedChat===chat)return;
+  s.paintedResults=s.results;s.paintedCount=s.results.length;s.paintedChat=chat;
   const focus=document.activeElement?.dataset?.globalResult;root.replaceChildren();
-  for(const x of s.results){const li=node("li"),btn=node("button",undefined,"quiet");btn.type="button";btn.dataset.globalResult=x.peer+":"+x.id;btn.append(node("strong",x.title),node("small",[x.author,x.date].filter(Boolean).join(" · ")),renderResultSnippet(x));li.append(btn);root.append(li);}
+  for(const x of s.results){if(chat!=="all"&&x.peer!==chat)continue;const li=node("li"),btn=node("button",undefined,"quiet");btn.type="button";btn.dataset.globalResult=x.peer+":"+x.id;btn.append(node("strong",x.title),node("small",[x.author,x.date].filter(Boolean).join(" · ")),renderResultSnippet(x));li.append(btn);root.append(li);}
   if(focus)([...root.querySelectorAll("[data-global-result]")].find(x=>x.dataset.globalResult===focus)||b).focus({preventScroll:true});
 }
 function openGlobalMessageSearch(fromChat=false){
@@ -1099,7 +1110,7 @@ function openGlobalMessageSearch(fromChat=false){
 function stopGlobalMessageSearch(clear=false){
   const s=globalMessageSession;if(!s)return;
   s.controller?.abort();s.controller=null;s.running=false;s.run=null;
-  if(clear){s.results=[];s.status="";}else s.status="Поиск остановлен. Найдено: "+s.results.length+".";
+  if(clear){s.results=[];s.status="";el("global-result-chat").value="all";}else s.status="Поиск остановлен. Найдено: "+s.results.length+".";
   paintGlobalMessageSearch();
 }
 async function runGlobalMessageSearch(){
@@ -1107,7 +1118,7 @@ async function runGlobalMessageSearch(){
   if(s.running){stopGlobalMessageSearch();return;}
   const q=normalizeChatSearch(el("global-message-query").value);
   if(!q||el("global-message-run").disabled)return;
-  const targets=globalSearchTargets(),run={};if(!targets.length)return;s.run=run;s.targetCount=targets.length;s.running=true;s.results=[];s.status="Ищем… 0 / "+targets.length;paintGlobalMessageSearch();
+  const targets=globalSearchTargets(),run={};if(!targets.length)return;s.run=run;s.targetCount=targets.length;s.running=true;s.results=[];el("global-result-chat").value="all";s.status="Ищем… 0 / "+targets.length;paintGlobalMessageSearch();
   const current=()=>globalSearchCurrent(s)&&s.run===run;
   let done=0,skipped=0;
   const skippedText=()=>skipped?" · недоступно: "+skipped:"";
@@ -2867,6 +2878,7 @@ el("global-message-close").addEventListener("click",()=>closeGlobalMessageSearch
 el("global-message-form").addEventListener("submit",e=>{e.preventDefault();void runGlobalMessageSearch();});
 el("global-message-query").addEventListener("input",()=>stopGlobalMessageSearch(true));
 el("global-message-scope").addEventListener("change",()=>stopGlobalMessageSearch(true));
+el("global-result-chat").addEventListener("change",paintGlobalMessageSearch);
 el("global-message-query").addEventListener("keydown",e=>{if(e.key==="ArrowDown"&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){const first=el("global-message-results").querySelector("[data-global-result]");if(first){e.preventDefault();focusDialog(first);}}});
 el("global-message-search").addEventListener("cancel",e=>{e.preventDefault();closeGlobalMessageSearch();});
 el("global-message-search").addEventListener("click",e=>{if(e.target===el("global-message-search"))closeGlobalMessageSearch();});

@@ -96,9 +96,15 @@ with sync_playwright() as p:
  pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов: 4")')
  assert 'недоступно: 1' in pg.locator('#global-message-status').inner_text() and pg.locator('[data-global-result="86:1"]').is_visible()
  assert len(history_calls)==before+5 and pg.locator('[data-global-result="85:1"]').count()==0
+ # Narrow already retrieved matches by exact chat without another scan.
+ result_chat=pg.locator('#global-result-chat');assert result_chat.is_visible()
+ assert result_chat.locator('option').count()==5 and pg.locator('[data-global-result]').count()==4
+ result_chat.select_option('86');assert pg.locator('[data-global-result]').count()==1 and pg.locator('[data-global-result="86:1"]').is_visible()
+ assert len(history_calls)==before+5
+ result_chat.select_option('all');assert pg.locator('[data-global-result]').count()==4 and len(history_calls)==before+5
  missing_global.clear();pg.locator('#global-message-close').click();before=len(history_calls)
  pg.locator('#global-message-open').click();q.fill('елочка');assert scope.input_value()=='recent'
- assert len(history_calls)==before and pg.locator('#global-message-results li').count()==0
+ assert len(history_calls)==before and pg.locator('#global-message-results li').count()==0 and pg.locator('#global-result-chat-label').is_hidden()
  pg.locator('#global-message-run').click();pg.wait_for_function('()=>el("global-message-status").textContent.startsWith("Проверено чатов: 5")')
  assert len(history_calls)==before+5 and pg.locator('[data-global-result="85:1"]').is_visible()
  assert pg.locator('[data-global-result="85:1"] mark').inner_text()=='Ёлочка' and pg.locator('#global-message-results script').count()==0

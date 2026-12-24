@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.5c18bdefa194bd9a.css"><script defer src="./assets/app.debd92785158ad9f.js"></script>
+<link rel="stylesheet" href="./assets/app.2c261741addb9993.css"><script defer src="./assets/app.cc9de8b7ed056cfe.js"></script>
 </head>
 <body>
 <div id="app">
@@ -88,8 +88,8 @@
 <dialog id="global-message-search" aria-labelledby="global-message-title">
   <div class="photo-viewer-bar"><strong id="global-message-title">Поиск по сообщениям</strong><button id="global-message-close" class="quiet" type="button" aria-label="Закрыть поиск по чатам">×</button></div>
   <small>До 40 последних сообщений в каждом из максимум пяти выбранных чатов. Это не полный поиск Telegram.</small><label id="global-message-scope-label" for="global-message-scope">Где искать <select id="global-message-scope" aria-label="Область поиска"><option value="recent">Недавние чаты</option><option value="visible">Текущий список чатов</option><option value="favorite">Локальное избранное</option></select></label><small id="global-message-scope-count"></small>
-  <form id="global-message-form"><input id="global-message-query" aria-keyshortcuts="ArrowDown" type="search" maxlength="120" placeholder="Слово или фраза" aria-label="Текст для поиска в выбранных чатах" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><button id="global-message-run" class="quiet" type="submit" disabled>Найти</button></form>
-  <p id="global-message-status" role="status"></p><ul id="global-message-results" aria-label="Результаты поиска по чатам"></ul>
+  <form id="global-message-form"><input id="global-message-query" type="search" maxlength="120" placeholder="Слово или фраза" aria-label="Текст для поиска в выбранных чатах" aria-keyshortcuts="ArrowDown Enter" autocomplete="off"><button id="global-message-run" class="quiet" type="submit" disabled>Найти</button></form>
+  <p id="global-message-status" role="status"></p><label id="global-result-chat-label" for="global-result-chat" hidden>Результаты в чате <select id="global-result-chat" aria-label="Фильтр уже найденных результатов по чату"></select></label><ul id="global-message-results" aria-label="Результаты поиска по чатам"></ul>
 </dialog>
 <dialog id="pending-review" aria-labelledby="pending-review-title">
   <div class="photo-viewer-bar"><strong id="pending-review-title">Неподтверждённое сообщение</strong><button id="pending-review-close" class="quiet" type="button" aria-label="Закрыть просмотр прежнего сообщения">×</button></div>
