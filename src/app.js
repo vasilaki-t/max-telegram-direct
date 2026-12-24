@@ -327,9 +327,10 @@ function clearOrRestoreDraft(){
   const field=el("write"),button=el("draft-clear");
   if(button.hidden||button.disabled||!peer||phase!=="linked"||busy||pending.has(peer)||el("privacy-cover").open)return;
   if(draftClearUndo&&draftClearUndo.peer===peer&&draftClearUndo.seq===chatSeq&&draftClearUndo.epoch===sessionEpoch&&!field.value){
-    const undo=draftClearUndo;draftClearUndo=null;field.value=undo.text;field.focus({preventScroll:true});field.setSelectionRange(undo.start,undo.end);
+    const undo=draftClearUndo;draftClearUndo=null;field.value=undo.text;field.focus({preventScroll:true});composerState();
+    field.setSelectionRange(undo.start,undo.end,undo.direction);field.scrollTop=undo.scroll;return;
   }else if(field.value){
-    draftClearUndo={peer,seq:chatSeq,epoch:sessionEpoch,text:field.value,start:field.selectionStart,end:field.selectionEnd};
+    draftClearUndo={peer,seq:chatSeq,epoch:sessionEpoch,text:field.value,start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,scroll:field.scrollTop};
     field.value="";field.focus({preventScroll:true});
   }else return;
   composerState();
@@ -341,15 +342,15 @@ function paintDraftInsertUndo(){
   show("draft-undo-insert",visible);button.disabled=!visible||busy;
 }
 function applyDraftInsertion(field,value,start,end){
-  const before=field.value,selectionStart=field.selectionStart,selectionEnd=field.selectionEnd;
+  const before=field.value,selectionStart=field.selectionStart,selectionEnd=field.selectionEnd,direction=field.selectionDirection,scroll=field.scrollTop;
   field.setRangeText(value,start,end,"end");
-  if(before!==field.value)draftInsertUndo={peer,seq:chatSeq,epoch:sessionEpoch,before,after:field.value,start:selectionStart,end:selectionEnd};
+  if(before!==field.value)draftInsertUndo={peer,seq:chatSeq,epoch:sessionEpoch,before,after:field.value,start:selectionStart,end:selectionEnd,direction,scroll};
   field.dispatchEvent(new Event("input",{bubbles:true}));
 }
 function undoDraftInsertion(){
   const field=el("write"),u=draftInsertUndo,b=el("draft-undo-insert");
   if(!u||b.hidden||b.disabled||busy||u.peer!==peer||u.seq!==chatSeq||u.epoch!==sessionEpoch||u.after!==field.value||el("privacy-cover").open)return;
-  draftInsertUndo=null;field.value=u.before;field.focus({preventScroll:true});field.setSelectionRange(u.start,u.end);composerState();
+  draftInsertUndo=null;field.value=u.before;field.focus({preventScroll:true});composerState();field.setSelectionRange(u.start,u.end,u.direction);field.scrollTop=u.scroll;
 }
 let pendingReview=null;
 function reviewPendingList(){

@@ -34,6 +34,18 @@ with sync_playwright() as p:
  assert pg.locator('#composer-count').inner_text()==f"{len(field.input_value())} / 4096"
  assert pg.evaluate('()=>nearLatest()')
  clear=pg.locator('#draft-clear')
+ # Undo restores the true editor selection direction and scroll position,
+ # not merely the draft text and numerical cursor endpoints.
+ long_draft='\n'.join(['Long row '+str(i) for i in range(40)])
+ field.fill(long_draft);field.evaluate('(f)=>{f.setSelectionRange(100,110,"backward");f.scrollTop=150}')
+ saved_scroll=field.evaluate('(f)=>f.scrollTop');assert saved_scroll>0
+ clear.click();clear.click()
+ assert field.input_value()==long_draft and field.evaluate('(f)=>[f.selectionStart,f.selectionEnd,f.selectionDirection,f.scrollTop]')==[100,110,'backward',saved_scroll]
+ field.evaluate('(f)=>{f.setSelectionRange(100,110,"backward");f.scrollTop=150}')
+ pg.locator('#emoji-open').click();pg.get_by_role('button',name='Улыбка',exact=True).click();pg.locator('#emoji-close').click()
+ pg.locator('#draft-undo-insert').click()
+ assert field.input_value()==long_draft and field.evaluate('(f)=>[f.selectionStart,f.selectionEnd,f.selectionDirection,f.scrollTop]')==[100,110,'backward',saved_scroll]
+ pg.evaluate('()=>{recentEmoji.length=0;paintRecentEmoji()}')
  field.fill('Private 🙂 draft\nsecond');field.evaluate('(f)=>f.setSelectionRange(8,10)')
  clear.click();assert field.input_value()=='' and clear.inner_text()=='Вернуть' and not sends
  clear.click();assert field.input_value()=='Private 🙂 draft\nsecond' and field.evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[8,10]
