@@ -7,7 +7,7 @@ let standaloneEnabled=false,browserMode=false,browserSession=false,browserBackPe
 let qrIdentity="",qrExpires=0,qrClockTimer=0;
 let uiTheme="auto",textSize="normal";
 let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
-let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null;
+let loginStateRev=0,unreadLoad=null,mediaPage=null,mediaBulkCopy=null,draftClearUndo=null,datePage=null,privacyEpoch=0,returnJump=null,downloadRetry=null,draftInsertUndo=null;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
@@ -333,6 +333,23 @@ function clearOrRestoreDraft(){
   }else return;
   composerState();
 }
+function paintDraftInsertUndo(){
+  const field=el("write"),button=el("draft-undo-insert"),u=draftInsertUndo;
+  if(u&&(u.peer!==peer||u.seq!==chatSeq||u.epoch!==sessionEpoch||u.after!==field.value))draftInsertUndo=null;
+  const visible=!!draftInsertUndo&&!!peer&&phase==="linked"&&!el("privacy-cover").open;
+  show("draft-undo-insert",visible);button.disabled=!visible||busy;
+}
+function applyDraftInsertion(field,value,start,end){
+  const before=field.value,selectionStart=field.selectionStart,selectionEnd=field.selectionEnd;
+  field.setRangeText(value,start,end,"end");
+  if(before!==field.value)draftInsertUndo={peer,seq:chatSeq,epoch:sessionEpoch,before,after:field.value,start:selectionStart,end:selectionEnd};
+  field.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function undoDraftInsertion(){
+  const field=el("write"),u=draftInsertUndo,b=el("draft-undo-insert");
+  if(!u||b.hidden||b.disabled||busy||u.peer!==peer||u.seq!==chatSeq||u.epoch!==sessionEpoch||u.after!==field.value||el("privacy-cover").open)return;
+  draftInsertUndo=null;field.value=u.before;field.focus({preventScroll:true});field.setSelectionRange(u.start,u.end);composerState();
+}
 function paintRetryPending(){
   const button=el("retry-pending-send"),p=peer?pending.get(peer):undefined,text=el("write").value;
   const visible=!!peer&&phase==="linked"&&p?.status==="failed"&&p.text!==text;
@@ -348,7 +365,7 @@ function composerState(){
   send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096;
   el("emoji-open").disabled=!peer||phase!=="linked"||busy;
   el("composer-count").textContent=text.length+" / 4096";
-  el("composer-count").classList.toggle("near-limit",text.length>=4000);paintDraftClear();
+  el("composer-count").classList.toggle("near-limit",text.length>=4000);paintDraftClear();paintDraftInsertUndo();
   sizeComposer();
   send.setAttribute("aria-busy",String(p?.status==="sending"));
   if(peer)rememberDraft(peer,text);
@@ -1297,7 +1314,7 @@ function insertPlainQuotes(messages){
   const quote=messages.map(formatPlainQuote).join("\n\n");
   const block=(left&&!left.endsWith("\n")?"\n\n":"")+quote+"\n\n";
   if(f.value.length+block.length>f.maxLength){notice("Цитата не помещается в сообщение. Скопируйте нужную часть текста.");return false;}
-  f.setRangeText(block,p,p,"end");f.dispatchEvent(new Event("input",{bubbles:true}));f.focus({preventScroll:true});f.setSelectionRange(p+block.length,p+block.length);return true;
+  applyDraftInsertion(f,block,p,p);f.focus({preventScroll:true});f.setSelectionRange(p+block.length,p+block.length);return true;
 }
 function insertPlainQuote(m){return insertPlainQuotes([m]);}
 function quoteSelection(){
@@ -1922,12 +1939,12 @@ function insertEmoji(value){
   if(!el("emoji-picker").open||!emojiChoices.some(e=>e[0]===value))return;
   const f=el("write");
   if(f.value.length-(s.end-s.start)+value.length>f.maxLength){el("emoji-status").textContent="Достигнут лимит сообщения.";return;}
-  f.setRangeText(value,s.start,s.end,"end");s.start=s.end=f.selectionEnd;el("emoji-status").textContent="";f.dispatchEvent(new Event("input",{bubbles:true}));
+  applyDraftInsertion(f,value,s.start,s.end);s.start=s.end=f.selectionEnd;el("emoji-status").textContent="";
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
   privacyEpoch++;selectionEpoch++;selectionBusy=false;rangeArmed=false;returnJump=null;updateJump();paintSelection();
-  draftClearUndo=null;paintDraftClear();closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  draftClearUndo=null;draftInsertUndo=null;paintDraftClear();paintDraftInsertUndo();closeBookmarks(false);closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");else if(downloadRetry){downloadRetry=null;downloadNotice("");}
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
@@ -2330,7 +2347,8 @@ el("emoji-close").addEventListener("click",()=>closeEmojiPicker());
 el("emoji-picker").addEventListener("cancel",e=>{e.preventDefault();closeEmojiPicker();});
 el("emoji-picker").addEventListener("click",e=>{if(e.target===el("emoji-picker"))closeEmojiPicker();});
 el("draft-clear").addEventListener("click",clearOrRestoreDraft);
-el("write").addEventListener("input",composerState);
+el("draft-undo-insert").addEventListener("click",undoDraftInsertion);
+el("write").addEventListener("input",e=>{if(e.isTrusted)draftInsertUndo=null;composerState();});
 el("write").addEventListener("keydown",e=>{
   if(e.defaultPrevented||e.key!=="Enter"||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
   const explicit=e.ctrlKey||e.metaKey;if(!explicit&&!sendOnPlainEnter())return;

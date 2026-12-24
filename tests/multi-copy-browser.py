@@ -61,6 +61,10 @@ with sync_playwright() as p:
  assert field.input_value()==expected and field.evaluate('(f)=>f.selectionEnd')==len(expected)
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0&&copied.length===1')
  assert pg.locator('#write script').count()==0
+ undo_insert=pg.locator('#draft-undo-insert');assert undo_insert.is_visible()
+ undo_insert.click();assert field.input_value()=='Draft' and field.evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[0,5]
+ assert undo_insert.is_hidden() and pg.evaluate('()=>copied.length===1')
+
  # Range selection is explicit on mobile or with Shift+click; nontext rows are excluded.
  pg.evaluate('()=>{rows.push({id:4,text:"Later text",out:false,media:null,sender:"",sender_name:"",at:""});renderMessages()}')
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click();range_button=pg.locator('#selection-range')

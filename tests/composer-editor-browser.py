@@ -62,14 +62,18 @@ with sync_playwright() as p:
  pg.locator('#emoji-close').click()
  assert field.input_value()=='a🙂❤️b' and field.evaluate('(f)=>f.selectionStart')==5
  assert field.evaluate('(f)=>document.activeElement===f') and len(sends)==1
+ undo_insert=pg.locator('#draft-undo-insert');assert undo_insert.is_visible()
+ undo_insert.click();assert field.input_value()=='a🙂b' and field.evaluate('(f)=>f.selectionStart')==3 and undo_insert.is_hidden()
+ assert len(sends)==1
+
  field.fill('x'*4095);pg.locator('#emoji-open').click()
  pg.get_by_role('button',name='Улыбка',exact=True).click()
  assert field.input_value()=='x'*4095 and 'лимит' in pg.locator('#emoji-status').inner_text()
  pg.keyboard.press('Escape');assert not pg.locator('#emoji-picker').is_visible()
  field.fill('abc');field.evaluate('(f)=>f.setSelectionRange(0,3)');pg.locator('#emoji-open').click();pg.get_by_role('button',name='Улыбка',exact=True).click();pg.locator('#emoji-close').click()
- assert field.input_value()=='🙂' and len(sends)==1
+ assert field.input_value()=='🙂' and len(sends)==1 and undo_insert.is_visible()
  pg.locator('#emoji-open').click();pg.evaluate('()=>hideScreen()');assert not pg.locator('#emoji-picker').is_visible();pg.locator('#show-screen').click()
- assert field.input_value()=='🙂' and len(sends)==1
+ assert field.input_value()=='🙂' and len(sends)==1 and undo_insert.is_hidden()
  pg.locator('#emoji-open').click();pg.evaluate('()=>select("2")');assert not pg.locator('#emoji-picker').is_visible() and field.input_value()==''
  pg.evaluate('()=>select("1")');assert field.input_value()=='🙂' and len(sends)==1
  field.fill('x'*4096);assert pg.locator('#composer-count').inner_text()=='4096 / 4096'
