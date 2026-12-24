@@ -50,6 +50,14 @@ with sync_playwright() as p:
  assert pg.locator('#text-viewer-content mark.empty-line-mark').count()==1 and pg.locator('#text-viewer-content').text_content()==payload.decode("utf-8-sig")
  pg.locator('#text-wrap').click();assert pg.locator('#text-viewer-content mark.empty-line-mark').count()==1
  pg.locator('#text-find').fill('LONG_END');assert pg.locator('#text-viewer-content mark').text_content()=='LONG_END' and line.input_value()==''
+ fragment=pg.locator('#text-copy-fragment');assert fragment.is_disabled()
+ pg.evaluate('()=>{const r=document.createRange();r.selectNodeContents(el("text-viewer-name"));getSelection().removeAllRanges();getSelection().addRange(r);}')
+ assert fragment.is_disabled() and pg.evaluate('()=>selectedTextFragment()')==''
+ pg.evaluate('()=>{const pre=el("text-viewer-content"),r=document.createRange();r.setStart(pre.firstChild,0);r.setEnd(pre.querySelector("mark").firstChild,4);const s=getSelection();s.removeAllRanges();s.addRange(r);}')
+ pg.wait_for_function('()=>!el("text-copy-fragment").disabled')
+ expected_fragment=pg.evaluate('()=>selectedTextFragment()');assert expected_fragment.endswith('LONG') and expected_fragment.startswith('<img')
+ fragment.click();pg.get_by_text('Фрагмент скопирован.').wait_for();assert pg.evaluate('()=>window.copiedText')==expected_fragment
+ pg.evaluate('()=>getSelection().removeAllRanges()');pg.wait_for_function('()=>el("text-copy-fragment").disabled')
  pg.locator('#text-copy').click();pg.get_by_text('Текст скопирован.').wait_for();assert pg.evaluate('()=>window.copiedText')==payload.decode("utf-8-sig")
  before=len(file_calls)
  with pg.expect_download() as direct:pg.locator('#text-download').click()
@@ -57,7 +65,7 @@ with sync_playwright() as p:
  assert len(file_calls)==before and pg.locator('#text-viewer').is_visible()
 
  pg.locator('#text-jump-message').click();assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")') and pg.locator('#text-viewer').is_hidden();assert pg.locator('#text-find').input_value()=='';assert pg.locator('#text-viewer-content').text_content()=='' and pg.locator('#text-file-lines').inner_text()=='' and pg.locator('#text-wrap').get_attribute('aria-pressed')=='true'
- assert pg.locator('#text-download').is_disabled() and pg.evaluate('()=>textBlob===null&&!textFilename')
+ assert pg.locator('#text-download').is_disabled() and fragment.is_disabled() and pg.evaluate('()=>textBlob===null&&!textFilename')
  pg.locator('[data-text-preview="4"]').click();pg.locator('#text-viewer').wait_for(state='visible')
  assert pg.locator('#text-download').is_enabled() and pg.locator('#text-copy').is_disabled() and line.is_disabled() and pg.locator('#text-line-go').is_disabled()
  before=len(file_calls)
