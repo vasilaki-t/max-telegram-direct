@@ -22,7 +22,7 @@ let textBlob=null,textFilename="";
 let mediaOriginal=null,mediaFilename="";
 let photoSwipe=null,photoTap=null,photoTouchZoomAt=0,photoRotation=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
-const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
+const drafts=new Map(), pending=new Map(), pendingOlder=new Map(), favorites=new Set(), readingPositions=new Map();
 const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
 const previewLimit=2*1024*1024,previewCacheLimit=24*1024*1024;let pictureBytes=0;
 let pictureWorker=false,pictureEpoch=0,pictureController=null,pictureRetry=0,pictureBlockedUntil=0;
@@ -380,11 +380,28 @@ function paintRetryPending(){
   const chars=Array.from((p?.text||"").trim().replace(/\s+/g," "));
   button.textContent=visible?"Повторить прежнее: «"+chars.slice(0,48).join("")+(chars.length>48?"…":"")+"»":"Повторить прежнее сообщение";
 }
+// Keep separate ambiguous sends available until they are explicitly confirmed.
+const pendingLimit=8;
+function pendingOlderCount(id){return pendingOlder.get(id)?.length||0;}
+function queuePriorPending(id,prior){
+  const list=pendingOlder.get(id)||[];list.push(prior);pendingOlder.set(id,list);
+}
+function completePending(id){
+  const list=pendingOlder.get(id),next=list?.shift();
+  if(next)pending.set(id,next);else pending.delete(id);
+  if(!list?.length)pendingOlder.delete(id);
+}
+function pendingFull(id,text){
+  const p=pending.get(id);return p?.status==="failed"&&p.text!==text&&pendingOlderCount(id)>=pendingLimit-1;
+}
 function composerState(){
   const text=el("write").value,p=peer?pending.get(peer):undefined,send=el("send");
-  const status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
+  let status=p?.status==="sending"?"Отправка сообщения…":p?.status==="failed"?(p.text===text?"Отправка не подтверждена. Повторите отправку с тем же запросом.":"Предыдущая отправка не подтверждена; новый текст будет отдельным сообщением."):"";
+  const previousCount=pendingOlderCount(peer);
+  if(previousCount)status+=" · Ещё неподтверждённых: "+previousCount+".";
+  if(pendingFull(peer,text))status+=" Сначала повторите прежнее сообщение (лимит "+pendingLimit+").";
   el("send-status").textContent=status;show("send-status",!!status);paintRetryPending();
-  send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096;
+  send.disabled=!peer||phase!=="linked"||busy||!text.trim()||text.length>4096||pendingFull(peer,text);
   el("emoji-open").disabled=!peer||phase!=="linked"||busy;
   el("composer-count").textContent=text.length+" / 4096";
   el("composer-count").classList.toggle("near-limit",text.length>=4000);paintDraftClear();paintDraftInsertUndo();
@@ -2118,7 +2135,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();mediaRates={audio:1,video:1};recentEmoji.length=0;paintRecentEmoji();messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();pendingOlder.clear();playbackPositions.clear();mediaRates={audio:1,video:1};recentEmoji.length=0;paintRecentEmoji();messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -2485,13 +2502,14 @@ async function sendComposerText(retry=false){
   const epoch=sessionEpoch,id=peer,prior=pending.get(id);
   if(retry&&(prior?.status!=="failed"||navigator.onLine===false||Date.now()<blockedUntil))return;
   const text=retry?prior.text:el("write").value;
-  if(!text.trim()||text.length>4096)return;
+  if(!text.trim()||text.length>4096||(!retry&&pendingFull(id,text)))return;
+  if(!retry&&prior?.status==="failed"&&prior.text!==text)queuePriorPending(id,prior);
   busy=true;notice();
   const requestId=prior?.text===text?prior.key:crypto.randomUUID();
   pending.set(id,{text,key:requestId,status:"sending"});composerState();
   try{
     await api(route(id)+"/send","POST",{text,request_id:requestId});
-    pending.delete(id);
+    completePending(id);
     if(!retry&&drafts.get(id)===text)drafts.delete(id);
     if(!retry&&peer===id&&el("write").value===text)el("write").value="";
     composerState();
