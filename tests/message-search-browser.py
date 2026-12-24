@@ -14,7 +14,7 @@ def mock(route):
  if url.hostname!='first.trycloudflare.com':return route.abort()
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'})
  headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
- messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('long text '*12)),'out':False,'at':'2026-12-23T10:00:00Z'} for i in range(1,state['count']+1)]
+ messages=[{'id':i,'text':(('Ключевое Слово ' if i in (3,25,50,51) else 'Synthetic message ')+str(i)+' '+('<script> ' if i==3 else '')+('long text '*12)),'out':False,'at':'2026-12-23T10:00:00Z'} for i in range(1,state['count']+1)]
  values={'/api/mode':{'demo':False},'/api/auth':{'access':'fake-token'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test chat','preview':'Test','unread':0},{'id':'2','title':'Second chat','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':messages,'older':True},'/api/dialogs/2/history':{'messages':[{'id':20,'text':'Second chat message','out':False,'at':'2026-12-23T10:00:00Z'}],'older':False},'/api/telegram/notifications':{'enabled':False,'available':False}}
  route.fulfill(status=200,headers=headers,body=json.dumps(values.get(path,{})))
 with sync_playwright() as p:
@@ -39,9 +39,20 @@ with sync_playwright() as p:
  state['count']=51;pg.evaluate('()=>fetchHistory("latest")')
  assert pg.locator('#message-search-count').inner_text().startswith('2 из 4')
  assert pg.locator('.message-match-current').get_attribute('data-message-id')=='25'
- pg.locator('#message-query').fill('<script>')
+ pg.locator('#message-results-open').click()
+ assert pg.locator('#message-results').is_visible()
+ assert pg.locator('[data-search-result]').evaluate_all('(xs)=>xs.map(x=>x.dataset.searchResult)')==['51','50','25','3']
+ assert pg.locator('[data-search-result="25"]').get_attribute('aria-current')=='true'
+ assert '<script>' in pg.locator('[data-search-result="3"]').inner_text() and pg.locator('#message-results-list script').count()==0
+ pg.locator('[data-search-result="50"]').focus();pg.evaluate('()=>fetchHistory("latest")')
+ assert pg.evaluate('()=>document.activeElement.dataset.searchResult')=='50'
+ pg.locator('[data-search-result="3"]').click();assert pg.locator('#message-results').is_hidden()
+ assert pg.locator('.message-match-current').get_attribute('data-message-id')=='3'
+ pg.locator('#message-results-open').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-results').is_hidden() and pg.locator('#message-results-list li').count()==0
+ pg.locator('#show-screen').click()
+ pg.locator('#message-query').fill('does-not-match')
  assert pg.locator('.message-match').count()==0 and pg.locator('.message-search-hit').count()==0
- assert 'не найдено' in pg.locator('#message-search-count').inner_text()
+ assert 'не найдено' in pg.locator('#message-search-count').inner_text() and pg.locator('#message-results-open').is_disabled()
  pg.locator('#message-query').press('Escape');assert pg.locator('#message-search').is_hidden()
  pg.locator('#find-message').click();pg.locator('#message-query').fill('ключевое')
  if w<500:pg.locator('#back').click()

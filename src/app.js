@@ -10,6 +10,7 @@ let apiOrigin=location.origin, accessOrigin="", sessionEpoch=0, booting=false;
 let chatSeq=0,lastList=0,lastPref=0,blockedUntil=0,bg=false,notifying=false;
 let unreadWhileBrowsing=0,dialogRenderKey="",dialogViewKey="",roomAvatarKey="";
 let historyTail=Promise.resolve(),historyController=null,historyState="idle",historyWindow=false,returningLatest=false,loadingLater=false,historyForward=[];
+let messageResultSession=null,messageResultKey="";
 let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0,searchScan=null,searchScanResult="";
 let dialogFilter="all";
 let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessages=new Set();
@@ -1315,6 +1316,39 @@ function highlightCurrentMessage(query){
     fragment.append(document.createTextNode(text.slice(start)));part.replaceWith(fragment);
   }
 }
+function closeMessageResults(restore=true){
+  messageResultSession=null;messageResultKey="";
+  if(el("message-results").open)el("message-results").close();
+  el("message-results-list").replaceChildren();
+  if(restore&&peer&&!el("message-search").hidden&&!el("message-results-open").disabled)el("message-results-open").focus({preventScroll:true});
+}
+function messageResultSnippet(m,q){
+  const field=[m.text,m.media?.label,m.sender_name].find(x=>typeof x==="string"&&normalizeChatSearch(x).includes(q))||m.text||m.media?.label||"";
+  const chars=Array.from(field),idx=normalizeChatSearch(field).indexOf(q),start=Math.min(Math.max(0,chars.length-1),Math.max(0,idx-50));
+  return (start?"…":"")+chars.slice(start,start+160).join("")+(chars.length>start+160?"…":"");
+}
+function paintMessageResults(){
+  if(!el("message-results").open)return;
+  const s=messageResultSession;
+  if(!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||el("message-search").hidden){closeMessageResults(false);return;}
+  const q=normalizeChatSearch(el("message-query").value),byId=new Map(rows.map(m=>[String(m.id),m]));
+  const list=messageMatches.slice().reverse().map(id=>byId.get(id)).filter(Boolean).map(m=>{const date=m.at?new Date(m.at):null;return {id:String(m.id),author:m.out?"Вы":m.sender_name||"",date:localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"",text:messageResultSnippet(m,q)};});
+  const key=JSON.stringify([q,messageMatch,list]);if(key===messageResultKey)return;messageResultKey=key;
+  const root=el("message-results-list"),focus=document.activeElement?.dataset?.searchResult;root.replaceChildren();
+  el("message-results-status").textContent="Только загруженная история · "+list.length;
+  for(const item of list){const li=node("li"),b=node("button",undefined,"quiet");b.type="button";b.dataset.searchResult=item.id;b.setAttribute("aria-current",String(item.id===messageMatch));const meta=node("small",[item.author,item.date].filter(Boolean).join(" · "));b.append(meta,node("span",item.text));li.append(b);root.append(li);}
+  if(focus)([...root.querySelectorAll("[data-search-result]")].find(b=>b.dataset.searchResult===focus)||el("message-results-close")).focus({preventScroll:true});
+}
+function openMessageResults(){
+  if(!peer||phase!=="linked"||el("message-search").hidden||!messageMatches.length||el("privacy-cover").open)return;
+  messageResultSession={peer,seq:chatSeq,epoch:sessionEpoch};messageResultKey="";el("message-results").showModal();paintMessageResults();
+  (el("message-results-list").querySelector('[aria-current="true"]')||el("message-results-close")).focus();
+}
+function chooseMessageResult(e){
+  const id=e.target.closest("[data-search-result]")?.dataset.searchResult,s=messageResultSession;
+  if(!id||!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||!messageMatches.includes(id)||!rows.some(m=>String(m.id)===id))return;
+  closeMessageResults(false);messageMatch=id;updateMessageSearch(true);el("message-results-open").focus({preventScroll:true});
+}
 function updateMessageSearch(move=false){
   const q=normalizeChatSearch(el("message-query").value);
   const active=!el("message-search").hidden&&!!q;
@@ -1331,7 +1365,7 @@ function updateMessageSearch(move=false){
   el("message-search-count").textContent=!active?"Поиск только в загруженной истории.":index<0?"В загруженной истории не найдено.":(index+1)+" из "+messageMatches.length+" · загруженная история";
   if(searchScan)el("message-search-count").textContent="Ищем раньше… "+searchScan.pages+" / 5";
   else if(active&&searchScanResult)el("message-search-count").textContent+=" · "+searchScanResult;
-  paintSearchScan(active);
+  paintSearchScan(active);el("message-results-open").disabled=!active||!messageMatches.length;paintMessageResults();
   if(move)jumpToMatch();
 }
 function stepMessageSearch(delta){
@@ -1340,6 +1374,7 @@ function stepMessageSearch(delta){
   messageMatch=messageMatches[index];updateMessageSearch(true);
 }
 function closeMessageSearch(restoreFocus=false){
+  closeMessageResults(false);
   searchScan=null;searchScanResult="";
   show("message-search",false);el("find-message").setAttribute("aria-expanded","false");
   el("message-query").value="";messageMatch=null;updateMessageSearch(false);
@@ -1445,7 +1480,7 @@ function insertEmoji(value){
 }
 function hideScreen(){
   if(phase!=="linked"||el("privacy-cover").open)return;
-  closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
+  closeMessageResults(false);closeEmojiPicker(false);closeDayPicker(false);closeChatInfo(false);closeMessageMenu(false);closeMediaBrowser(false);closePhotoViewer(false);closeAudioViewer(false);closeTextViewer(false);
   if(downloadTask)cancelDownload("Загрузка остановлена: экран скрыт.");
   document.body.classList.add("privacy-hidden");
   el("privacy-cover").showModal();el("show-screen").focus();
@@ -1759,6 +1794,11 @@ el("chat-info").addEventListener("cancel",e=>{e.preventDefault();closeChatInfo()
 el("chat-info").addEventListener("click",e=>{if(e.target===el("chat-info"))closeChatInfo();});
 el("chat-info-search").addEventListener("click",()=>{closeChatInfo(false);openMessageSearch();});
 el("chat-info-media").addEventListener("click",()=>{closeChatInfo(false);openMediaBrowser();});
+el("message-results-open").addEventListener("click",openMessageResults);
+el("message-results-close").addEventListener("click",()=>closeMessageResults());
+el("message-results").addEventListener("cancel",e=>{e.preventDefault();closeMessageResults();});
+el("message-results").addEventListener("click",e=>{if(e.target===el("message-results"))closeMessageResults();});
+el("message-results-list").addEventListener("click",chooseMessageResult);
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
 el("message-query").addEventListener("input",()=>{searchScan=null;searchScanResult="";messageMatch=null;updateMessageSearch(true);});
 el("search-older").addEventListener("click",()=>void searchEarlier());
