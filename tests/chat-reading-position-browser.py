@@ -3,7 +3,7 @@ import json,sys
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
-root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3]);state={'count':50}
+root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3]);state={'count':50,'deleted':set()}
 def mock(route):
  url=urlparse(route.request.url);path=url.path
  if url.netloc=='max-test.local':
@@ -14,7 +14,7 @@ def mock(route):
  if url.hostname!='first.trycloudflare.com':return route.abort()
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'})
  headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
- messages=[{'id':i,'text':f'Synthetic message {i} '+('long text '*12),'out':False,'at':'2026-12-23T10:00:00Z'} for i in range(1,state['count']+1)]
+ messages=[{'id':i,'text':f'Synthetic message {i} '+('long text '*12),'out':False,'at':'2026-12-23T10:00:00Z'} for i in range(1,state['count']+1) if i not in state['deleted']]
  values={'/api/mode':{'demo':False},'/api/auth':{'access':'fake-token'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Test chat','preview':'Test','unread':0},{'id':'2','title':'Another chat','preview':'Two','unread':0}]},'/api/dialogs/1/history':{'messages':messages,'older':False},'/api/dialogs/2/history':{'messages':[{'id':101,'text':'Other','out':False}],'older':False},'/api/telegram/notifications':{'enabled':False,'available':False}}
  route.fulfill(status=200,headers=headers,body=json.dumps(values.get(path,{})))
 with sync_playwright() as p:
@@ -30,6 +30,18 @@ with sync_playwright() as p:
  pg.locator('[data-peer="1"]').click();pg.locator('[data-message-id="50"]').wait_for()
  offset=pg.evaluate('(id)=>[...el("messages").querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===id).getBoundingClientRect().top-el("timeline").getBoundingClientRect().top',anchor[0])
  assert abs(offset-anchor[1])<3,(offset,anchor)
+ # Latest refresh can delete messages above the viewport. Keep the same
+ # actual reading anchor even while later messages arrive.
+ assert int(anchor[0])>2;state['deleted'].add(2);state['count']=51;pg.evaluate('()=>fetchHistory("latest")');assert pg.locator('[data-message-id="2"]').count()==0
+ offset=pg.evaluate('(id)=>messageEntry(id).getBoundingClientRect().top-el("timeline").getBoundingClientRect().top',anchor[0])
+ assert abs(offset-anchor[1])<3,(offset,anchor)
+ # A deleted anchor inside the returned page resumes at the next real
+ # message, not an unrelated bottom position or a fabricated row.
+ state['deleted'].add(int(anchor[0]));pg.evaluate('()=>fetchHistory("latest")')
+ next_id=str(int(anchor[0])+1)
+ offset=pg.evaluate('(id)=>messageEntry(id).getBoundingClientRect().top-el("timeline").getBoundingClientRect().top',next_id)
+ assert abs(offset-anchor[1])<3,(offset,anchor)
+ assert pg.locator('[data-message-id="'+anchor[0]+'"]').count()==0
  pg.locator('#jump-latest').click()
  if w<500:pg.locator('#back').click()
  pg.locator('[data-peer="2"]').click();pg.locator('[data-message-id="101"]').wait_for()

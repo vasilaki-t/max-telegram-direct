@@ -1306,11 +1306,21 @@ function rememberReadingPosition(id){
   readingPositions.delete(id);readingPositions.set(id,{mid:first.dataset.messageId,offset:first.getBoundingClientRect().top-top});
   if(readingPositions.size>64)readingPositions.delete(readingPositions.keys().next().value);
 }
+function readingAnchor(id){
+  const entries=[...el("messages").querySelectorAll("[data-message-id]")],exact=entries.find(n=>n.dataset.messageId===id);
+  if(exact)return exact;
+  // If a message vanished *inside* the current loaded page, resume at the
+  // next actual message. Never pretend an unloaded older ID was found.
+  const value=Number(id);
+  if(!Number.isSafeInteger(value)||value<Number(entries[0]?.dataset.messageId)||value>Number(entries.at(-1)?.dataset.messageId))return null;
+  return entries.find(n=>Number(n.dataset.messageId)>value)||null;
+}
+function anchorOffsetFor(node,offset){return Math.max(offset,10-node.getBoundingClientRect().height);}
 function restoreReadingPosition(id){
   const saved=readingPositions.get(id);if(!saved)return;
-  const anchor=[...el("messages").querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===saved.mid);
+  const anchor=readingAnchor(saved.mid);
   if(!anchor){readingPositions.delete(id);return;}
-  const rail=el("timeline");rail.scrollTop+=anchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-saved.offset;
+  const rail=el("timeline");rail.scrollTop+=anchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-anchorOffsetFor(anchor,saved.offset);
   updateJump();
 }
 function messageText(text){
@@ -1530,8 +1540,8 @@ function renderMessages({anchor=false,forceBottom=false}={}){
   }
   paintHistoryState();show("older",!!peer&&older);
   show("history-limit",!!peer&&historyWindow);
-  const nextAnchor=anchorId?[...root.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===anchorId):null;
-  if(nextAnchor)rail.scrollTop+=nextAnchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-anchorOffset;
+  const nextAnchor=anchorId?readingAnchor(anchorId):null;
+  if(nextAnchor)rail.scrollTop+=nextAnchor.getBoundingClientRect().top-rail.getBoundingClientRect().top-anchorOffsetFor(nextAnchor,anchorOffset);
   else rail.scrollTop=anchor?Math.max(0,pos+rail.scrollHeight-height):(forceBottom||wasBottom?rail.scrollHeight:pos);
   if(forceBottom||wasBottom&&!anchor)unreadWhileBrowsing=0;updateJump();
   updateMessageSearch(false);paintPhotoViewer();paintDownloadButtons();paintMediaBrowser();paintChatInfo();paintDayPicker();paintSelection();paintBookmarks();
@@ -2375,7 +2385,7 @@ async function readHistory(kind,seq,id){
   }
   mergeRows(kind==="older"?data.messages.filter(m=>m.id<first):data.messages,kind==="older");
   if(kind==="latest"&&previous===JSON.stringify(rows)&&previousOlder===older&&lastRenderedDay===localDay(new Date())&&renderedUnreadCount===selectedUnreadCount()){updateJump();return;}
-  renderMessages({anchor:kind==="older",forceBottom:kind==="open"||kind==="return"});
+  renderMessages({anchor:kind==="older"||kind==="latest"&&!wasBottom,forceBottom:kind==="open"||kind==="return"});
   if(kind==="open")restoreReadingPosition(id);
 }
 let privacyAuto=false;
