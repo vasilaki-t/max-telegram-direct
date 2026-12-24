@@ -20,7 +20,7 @@ let lastSync=0,syncProblem=false,syncManual=false;
 const playbackPositions=new Map();let playbackResume=null;
 let textBlob=null,textFilename="";
 let mediaOriginal=null,mediaFilename="";
-let photoSwipe=null,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
+let photoSwipe=null,photoTap=null,photoTouchZoomAt=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
 const pictureCache=new Map(), pictureJobs=new Map(), pictureSizes=new Map();
@@ -518,14 +518,14 @@ function availablePhotos(){
     return {key,url:pictureCache.get(key)};
   }).filter(p=>!!p.url);
 }
-function setPhotoZoom(zoom){
-  photoSwipe=null;
+function setPhotoZoom(zoom,point=null){
+  photoSwipe=null;photoTap=null;
   const stage=el("photo-stage"),button=el("photo-zoom");
   stage.classList.toggle("zoomed",zoom);
   button.setAttribute("aria-pressed",String(zoom));button.textContent=zoom?"1×":"2×";
   button.setAttribute("aria-label",zoom?"Вернуть исходный масштаб":"Увеличить превью вдвое");
-  stage.scrollLeft=zoom?(stage.scrollWidth-stage.clientWidth)/2:0;
-  stage.scrollTop=zoom?(stage.scrollHeight-stage.clientHeight)/2:0;
+  stage.scrollLeft=zoom?(point?point.x:(stage.scrollWidth-stage.clientWidth)/2):0;
+  stage.scrollTop=zoom?(point?point.y:(stage.scrollHeight-stage.clientHeight)/2):0;
 }
 function paintPhotoViewer(){
   if(!viewerKey)return;
@@ -2271,16 +2271,37 @@ el("media-list").addEventListener("click",e=>{
   }
   const b=e.target.closest("[data-media-message]");if(b)jumpToMediaMessage(b.dataset.mediaMessage);
 });
+function zoomPhotoAt(x,y){
+  if(!viewerKey||!el("photo-viewer").open||el("privacy-cover").open)return;
+  const stage=el("photo-stage"),rect=stage.getBoundingClientRect();
+  setPhotoZoom(!stage.classList.contains("zoomed"),{x:Math.max(0,Math.min(rect.width,x-rect.left)),y:Math.max(0,Math.min(rect.height,y-rect.top))});
+}
 el("photo-stage").addEventListener("pointerdown",e=>{
-  if(!el("photo-viewer").open||el("photo-stage").classList.contains("zoomed")||e.pointerType!=="touch"||!e.isPrimary){photoSwipe=null;return;}
-  photoSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,key:viewerKey,at:Date.now()};
+  if(!el("photo-viewer").open||e.pointerType!=="touch"||!e.isPrimary){photoSwipe=null;photoTap=null;return;}
+  photoSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,key:viewerKey,at:Date.now(),moved:false,zoomed:el("photo-stage").classList.contains("zoomed")};
 });
-el("photo-stage").addEventListener("pointercancel",()=>{photoSwipe=null;});
+el("photo-stage").addEventListener("pointermove",e=>{
+  if(photoSwipe&&photoSwipe.id===e.pointerId&&Math.hypot(e.clientX-photoSwipe.x,e.clientY-photoSwipe.y)>10){photoSwipe.moved=true;photoTap=null;}
+});
+el("photo-stage").addEventListener("pointercancel",()=>{photoSwipe=null;photoTap=null;});
 el("photo-stage").addEventListener("pointerup",e=>{
   const gesture=photoSwipe;photoSwipe=null;
-  if(!gesture||gesture.id!==e.pointerId||gesture.key!==viewerKey||!el("photo-viewer").open||el("photo-stage").classList.contains("zoomed")||Date.now()-gesture.at>1000)return;
-  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
-  if(Math.abs(dx)>=45&&Math.abs(dx)>Math.abs(dy)*1.5)stepPhotoViewer(dx<0?1:-1);
+  if(!gesture||gesture.id!==e.pointerId||gesture.key!==viewerKey||!el("photo-viewer").open||Date.now()-gesture.at>1000){photoTap=null;return;}
+  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y,now=Date.now();
+  if(!gesture.moved&&Math.hypot(dx,dy)<=10&&now-gesture.at<300){
+    const previous=photoTap;
+    if(previous&&previous.key===viewerKey&&previous.zoomed===gesture.zoomed&&now-previous.at<350&&Math.hypot(previous.x-e.clientX,previous.y-e.clientY)<=30){
+      photoTouchZoomAt=now;zoomPhotoAt(e.clientX,e.clientY);return;
+    }
+    photoTap={key:viewerKey,zoomed:gesture.zoomed,x:e.clientX,y:e.clientY,at:now};return;
+  }
+  photoTap=null;
+  if(!gesture.zoomed&&!el("photo-stage").classList.contains("zoomed")&&Math.abs(dx)>=45&&Math.abs(dx)>Math.abs(dy)*1.5)stepPhotoViewer(dx<0?1:-1);
+});
+el("photo-stage").addEventListener("dblclick",e=>{
+  // A touch double tap may also emit a compatibility dblclick.
+  if(Date.now()-photoTouchZoomAt<500)return;
+  e.preventDefault();zoomPhotoAt(e.clientX,e.clientY);
 });
 el("photo-save-preview").addEventListener("click",savePhotoPreview);
 el("photo-viewer-close").addEventListener("click",()=>closePhotoViewer());

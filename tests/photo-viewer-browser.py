@@ -62,6 +62,23 @@ with sync_playwright() as p:
   touch_swipe(.8,.2);pg.wait_for_function('()=>el("photo-viewer-count").textContent.startsWith("2 из 2")')
   touch_swipe(.2,.8);pg.wait_for_function('()=>el("photo-viewer-count").textContent.startsWith("1 из 2")')
 
+ # Double tap/click toggles local zoom without replacing the current photo.
+ stage=pg.locator('#photo-stage');box=stage.bounding_box()
+ if w<500:
+  def tap():
+   x=box['x']+box['width']*.7;y=box['y']+box['height']*.45
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+   cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+  tap();pg.wait_for_timeout(70);tap();pg.wait_for_function('()=>el("photo-zoom").getAttribute("aria-pressed")==="true"')
+  pg.wait_for_timeout(550);tap();pg.wait_for_timeout(70);tap()
+  pg.wait_for_function('()=>el("photo-zoom").getAttribute("aria-pressed")==="false"')
+ else:
+  stage.dblclick(position={'x':int(box['width']*.7),'y':int(box['height']*.45)})
+  assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='true'
+  assert stage.evaluate('(n)=>n.scrollLeft>n.clientWidth/2')
+  stage.dblclick();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false'
+ assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
+ assert len([r for r in requests if '/photo/' in r[1] or '/file/' in r[1]])==before
  pg.locator('#photo-zoom').click();assert pg.locator('#photo-zoom').get_attribute('aria-pressed')=='true'
  assert pg.evaluate('()=>el("photo-stage").scrollWidth>el("photo-stage").clientWidth&&el("photo-stage").scrollHeight>el("photo-stage").clientHeight')
  swipe(-90);assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')

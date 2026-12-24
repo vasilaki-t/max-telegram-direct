@@ -210,3 +210,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #retry-pending-send{grid-column:1/-1;justify-self:start;max-width:100%;min-height:32px;padding:4px 8px;font-size:.78rem;overflow-wrap:anywhere;text-align:start;color:var(--link)}
 
 #dialogs .pending-indicator{color:var(--link);font-weight:650}#dialog-filters [data-filter="failed"]{flex:1 1 auto}
+
+#photo-stage.zoomed{touch-action:pan-x pan-y pinch-zoom}
