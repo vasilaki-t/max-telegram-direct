@@ -17,6 +17,7 @@ let dialogFilter="all";
 let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessages=new Set();
 let lastSync=0,syncProblem=false,syncManual=false;
 const playbackPositions=new Map();let playbackResume=null;
+let textBlob=null,textFilename="";
 let photoSwipe=null,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
 const fileLimit=20*1024*1024;
 const drafts=new Map(), pending=new Map(), favorites=new Set(), readingPositions=new Map();
@@ -566,7 +567,7 @@ function setTextWrap(wrap){
   if(wrap)content.scrollLeft=0;
 }
 function closeTextViewer(restoreFocus=true){
-  const id=textMid;textMid="";textViewerEpoch++;textValue="";textHits=[];textIndex=-1;el("text-find").value="";el("text-find-status").textContent="";el("text-prev").disabled=true;el("text-next").disabled=true;el("text-copy").disabled=true;const dialog=el("text-viewer");if(dialog.open)dialog.close();
+  const id=textMid;textMid="";textBlob=null;textFilename="";el("text-download").disabled=true;textViewerEpoch++;textValue="";textHits=[];textIndex=-1;el("text-find").value="";el("text-find-status").textContent="";el("text-prev").disabled=true;el("text-next").disabled=true;el("text-copy").disabled=true;const dialog=el("text-viewer");if(dialog.open)dialog.close();
   el("text-viewer-name").textContent="Текстовый файл";el("text-viewer-content").textContent="";el("text-file-lines").textContent="";setTextWrap(true);
   if(restoreFocus&&id)[...el("messages").querySelectorAll("[data-text-preview]")].find(b=>b.dataset.textPreview===id)?.focus({preventScroll:true});
 }
@@ -574,7 +575,7 @@ async function openTextViewer(blob,name,task){
   let value;try{value=new TextDecoder("utf-8",{fatal:true}).decode(await blob.arrayBuffer());}catch{throw new Error("Файл не в кодировке UTF-8. Можно скачать его отдельно.");}
   checkDownload(task);
   if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))throw new Error("Это не обычный текстовый файл. Можно скачать его отдельно.");
-  closeTextViewer(false);textMid=task.mid;textValue=value;el("text-viewer-name").textContent=name;el("text-copy").disabled=!value;el("text-viewer-content").textContent=value||"Пустой файл";el("text-file-lines").textContent="Строк: "+(value?value.split(/\r\n?|\n/).length:0);el("text-viewer").showModal();el("text-viewer-close").focus();
+  closeTextViewer(false);textMid=task.mid;textBlob=blob;textFilename=name;el("text-download").disabled=false;textValue=value;el("text-viewer-name").textContent=name;el("text-copy").disabled=!value;el("text-viewer-content").textContent=value||"Пустой файл";el("text-file-lines").textContent="Строк: "+(value?value.split(/\r\n?|\n/).length:0);el("text-viewer").showModal();el("text-viewer-close").focus();
 }
 function paintTextHit(scroll=false){
   const content=el("text-viewer-content"),hit=textHits[textIndex];
@@ -598,6 +599,10 @@ function findText(){
   paintTextHit(true);
 }
 function stepTextHit(delta){if(!textHits.length)return;textIndex=(textIndex+delta+textHits.length)%textHits.length;paintTextHit(true);}
+function downloadTextOriginal(){
+  if(!peer||phase!=="linked"||!textMid||!textBlob||!el("text-viewer").open||el("privacy-cover").open||!textFilename)return;
+  const url=URL.createObjectURL(textBlob),a=node("a");a.href=url;a.download=textFilename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
 async function copyTextFile(){
   if(!textMid||!textValue||el("text-copy").disabled)return;
   const epoch=textViewerEpoch,value=textValue;el("text-copy").disabled=true;let ok=false;
@@ -2037,6 +2042,7 @@ el("text-find").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposin
 el("text-prev").addEventListener("click",()=>stepTextHit(-1));
 el("text-next").addEventListener("click",()=>stepTextHit(1));
 el("text-wrap").addEventListener("click",()=>{if(!textMid)return;setTextWrap(el("text-wrap").getAttribute("aria-pressed")!=="true");if(textHits.length)paintTextHit(true);});
+el("text-download").addEventListener("click",downloadTextOriginal);
 el("text-copy").addEventListener("click",()=>void copyTextFile());
 el("select-messages").addEventListener("click",()=>setSelection(!selectionMode));
 el("selection-close").addEventListener("click",()=>setSelection(false));
