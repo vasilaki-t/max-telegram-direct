@@ -2040,6 +2040,17 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"){e.preventDefault();stepPhotoViewer(-1);}
   if(e.key==="ArrowRight"){e.preventDefault();stepPhotoViewer(1);}
 });
+el("audio-viewer").addEventListener("keydown",e=>{
+  if(e.defaultPrevented||e.repeat||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.shiftKey||!el("audio-viewer").open||el("privacy-cover").open||!audioMid||e.target.closest("input,textarea,select,audio,video,[contenteditable]"))return;
+  let action=null;
+  if(!e.altKey&&e.key==="ArrowLeft")action="media-back";
+  if(!e.altKey&&e.key==="ArrowRight")action="media-forward";
+  if(e.altKey&&e.key==="ArrowUp")action="media-prev-item";
+  if(e.altKey&&e.key==="ArrowDown")action="media-next-item";
+  const button=action&&el(action);
+  if(!button||button.disabled)return;
+  e.preventDefault();button.click();
+});
 el("media-prev-item").addEventListener("click",()=>switchMediaItem(-1));
 el("media-next-item").addEventListener("click",()=>switchMediaItem(1));
 el("media-back").addEventListener("click",()=>seekMedia(-10));
