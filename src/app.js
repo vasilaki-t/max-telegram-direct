@@ -1374,6 +1374,9 @@ function shareSelectedText(){
   const value=selectedTextValue();if(!canShareMessage(value))return;
   shareMessageText(value);
 }
+function setSelectionExtras(open){
+  el("selection-bar").classList.toggle("selection-more-open",!!open);el("selection-more").setAttribute("aria-expanded",String(!!open));
+}
 function paintSelection(){
   const loaded=new Set(rows.filter(m=>m.text).map(m=>String(m.id)));
   for(const id of selectedMessages)if(!loaded.has(id))selectedMessages.delete(id);
@@ -1387,10 +1390,10 @@ function paintSelection(){
     const selected=selectedMessages.has(b.dataset.selectMessage);b.setAttribute("aria-pressed",String(selected));b.textContent=selected?"☑":"☐";b.closest("[data-message-id]")?.classList.toggle("message-selected",selected);
   }
 }
-function resetSelection(){selectionEpoch++;selectionMode=false;selectionBusy=false;selectionAnchor=null;rangeArmed=false;selectedMessages.clear();paintSelection();}
+function resetSelection(){setSelectionExtras(false);selectionEpoch++;selectionMode=false;selectionBusy=false;selectionAnchor=null;rangeArmed=false;selectedMessages.clear();paintSelection();}
 function setSelection(active){
   if(!peer||phase!=="linked")return;
-  if(active){selectionEpoch++;selectionMode=true;selectionAnchor=null;rangeArmed=false;selectedMessages.clear();setChatTools(false);}else resetSelection();
+  if(active){setSelectionExtras(false);selectionEpoch++;selectionMode=true;selectionAnchor=null;rangeArmed=false;selectedMessages.clear();setChatTools(false);}else resetSelection();
   renderMessages({anchor:true});paintSelection();
 }
 function toggleAllSelected(){
@@ -3017,6 +3020,7 @@ el("selection-close").addEventListener("click",()=>setSelection(false));
 el("selection-all").addEventListener("click",toggleAllSelected);
 el("selection-range").addEventListener("click",armSelectionRange);
 el("selection-export").addEventListener("click",exportSelection);
+el("selection-more").addEventListener("click",()=>{if(selectionMode)setSelectionExtras(!el("selection-bar").classList.contains("selection-more-open"));});
 el("selection-copy").addEventListener("click",()=>void copySelection());
 el("selection-copy-meta").addEventListener("click",()=>void copySelection(true));
 el("selection-quote").addEventListener("click",quoteSelection);

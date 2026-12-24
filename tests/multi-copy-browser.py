@@ -20,6 +20,8 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/tmp/chromium',args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True,timezone_id="UTC").new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.add_init_script('''(()=>{window.copied=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>copied.push(t)}});})()''')
+ def open_extras():
+  if w<=400 and pg.locator('#selection-more').get_attribute('aria-expanded')=='false':pg.locator('#selection-more').click()
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-menu="1"]').wait_for()
  # Select only real loaded text matches; file-only search results cannot be selected.
  pg.locator('#find-message').click();pg.locator('#message-kind').select_option('file');pg.locator('#message-results-open').click()
@@ -37,6 +39,7 @@ with sync_playwright() as p:
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
  assert pg.locator('#selection-bar').is_visible() and pg.locator('[data-select-message="3"]').count()==0
  pg.locator('#selection-all').click();assert pg.locator('#selection-count').inner_text()=='Выбрано: 2' and pg.locator('#selection-all').inner_text()=='Снять'
+ open_extras()
  with pg.expect_download() as dl:pg.locator('#selection-export').click()
  assert dl.value.suggested_filename=='telegram-selected.txt'
  data=dl.value.path().read_text();assert 'Анна\nТекст <script>' in data and '10:15' in data and 'Вы\nSecond text' in data
@@ -65,7 +68,7 @@ with sync_playwright() as p:
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
  field=pg.locator('#write');field.fill('x'*4090);pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
  pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
- pg.locator('#selection-quote').click();assert pg.locator('#selection-bar').is_visible() and field.input_value()=='x'*4090
+ open_extras();pg.locator('#selection-quote').click();assert pg.locator('#selection-bar').is_visible() and field.input_value()=='x'*4090
  pg.get_by_text('Цитата не помещается',exact=False).wait_for()
  field.fill('Draft');field.evaluate('(f)=>f.setSelectionRange(0,5)');pg.locator('#selection-quote').click()
  expected='Draft\n\nАнна:\n> Текст <script>\n> synthetic line\n\nВы:\n> Second text\n\n'
@@ -92,7 +95,7 @@ with sync_playwright() as p:
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click();pg.locator('[data-select-message="2"]').click();pg.evaluate('()=>back()')
  assert pg.locator('#selection-bar').is_hidden() and pg.evaluate('()=>selectedMessages.size===0')
  pg.evaluate('()=>select("1")');pg.locator('[data-message-menu="1"]').wait_for();pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
- meta=pg.locator('#selection-copy-meta');assert meta.is_disabled()
+ open_extras();meta=pg.locator('#selection-copy-meta');assert meta.is_disabled()
  pg.locator('[data-select-message="2"]').click();pg.locator('[data-select-message="1"]').click()
  meta.click();pg.wait_for_function('()=>copied.length===2')
  assert pg.evaluate('()=>copied[1]')==data and pg.locator('#selection-bar').is_hidden()

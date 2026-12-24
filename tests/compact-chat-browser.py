@@ -30,6 +30,17 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1')
  pg.locator('#chat-tools').click()
  assert pg.locator('#app-toolbar').is_hidden() and pg.locator('#timeline').bounding_box()['height']>=before-1
+ pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
+ pg.locator('#selection-all').click();collapsed=pg.locator('#timeline').bounding_box()['height']
+ more=pg.locator('#selection-more')
+ if w<=400:
+  assert more.is_visible() and pg.locator('#selection-export').is_hidden()
+  more.click();assert more.get_attribute('aria-expanded')=='true' and pg.locator('#selection-export').is_visible()
+  expanded=pg.locator('#timeline').bounding_box()['height'];assert collapsed>expanded+20,(collapsed,expanded)
+  assert pg.locator('#selection-count').inner_text()=='Выбрано: 49'
+  more.click();assert pg.locator('#timeline').bounding_box()['height']>=collapsed-1
+ else:assert more.is_hidden() and pg.locator('#selection-export').is_visible()
+ pg.locator('#selection-close').click();assert pg.locator('#selection-bar').is_hidden() and more.get_attribute('aria-expanded')=='false'
  pg.evaluate('()=>notice("Long error ".repeat(120))')
  assert pg.locator('#banner').bounding_box()['height']<=60
  pg.locator('#banner-close').click();assert pg.locator('#banner').is_hidden()
