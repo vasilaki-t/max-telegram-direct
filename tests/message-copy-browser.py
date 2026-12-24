@@ -100,8 +100,18 @@ with sync_playwright() as p:
  pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
  pg.evaluate('()=>{rows=rows.filter(m=>m.id!==2);renderMessages()}')
  assert pg.locator('#bookmarks-status').inner_text()=='Загружено 1 из 2 закладок'
+ assert pg.locator('.bookmark-unloaded').is_visible() and pg.locator('[data-bookmark-message="2"]').count()==0
+ assert pg.locator('[data-remove-bookmark="2"]').is_visible()
+ pg.locator('[data-remove-bookmark="2"]').click()
+ assert pg.locator('#bookmarks-status').inner_text()=='Загружено 1 из 1 закладок' and pg.locator('.bookmark-unloaded').count()==0
+ assert pg.evaluate('()=>messageBookmarks.size===1&&document.activeElement.dataset.removeBookmark==="1"')
+
  pg.evaluate('()=>hideScreen()');assert pg.locator('#message-bookmarks').is_hidden() and pg.locator('#bookmarks-list li').count()==0
  pg.locator('#show-screen').click()
+ pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click();pg.locator('[data-remove-bookmark="1"]').click()
+ assert pg.locator('#bookmarks-status').inner_text()=='Загружено 0 из 0 закладок' and pg.locator('.message-bookmark-mark').count()==0
+ assert pg.evaluate('()=>document.activeElement.id')=='bookmarks-close'
+ pg.locator('#bookmarks-close').click();pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="bookmark"]').click()
  pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click();pg.locator('#bookmarks-clear').click()
  assert pg.locator('#bookmarks-status').inner_text()=='Загружено 0 из 0 закладок'
  assert pg.evaluate('()=>messageBookmarks.size===0') and pg.locator('.message-bookmark-mark').count()==0

@@ -221,3 +221,7 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #photo-rotate{min-width:40px}
 
 #dialog-filters [data-filter="bookmarks"]{flex:1 1 auto}#dialogs [data-open-bookmarks]{color:var(--link);font-weight:700}
+
+#bookmarks-list .bookmark-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;align-items:stretch}
+#bookmarks-list .bookmark-remove{display:grid;place-items:center;text-align:center;padding:4px;color:var(--link);font-size:1.15rem}
+#bookmarks-list .bookmark-unloaded{display:grid;gap:4px;align-content:center;padding:8px;margin:4px 0;background:var(--bubble);border-radius:8px;color:var(--dim);font-size:.8rem;overflow-wrap:anywhere}
