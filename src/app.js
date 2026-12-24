@@ -1871,8 +1871,9 @@ function paintMediaBrowser(){
   paintMediaMore();const term=normalizeChatSearch(el("media-query").value);
   const records=mediaRecords(),month=paintMediaMonths(records);
   const items=records.filter(item=>(month==="all"||item.month===month)&&(!term||term.split(/\s+/).every(word=>normalizeChatSearch(item.searchText).includes(word))));
-  const matches=items.filter(item=>mediaFilter==="all"||item.categories.includes(mediaFilter));
-  const key=JSON.stringify([mediaFilter,term,month,items,!!downloadTask,navigator.onLine]);if(key===mediaRenderKey){paintMediaBulkCopy();paintMediaPhotoBatch();return;}mediaRenderKey=key;
+  const matches=items.filter(item=>mediaFilter==="all"||item.categories.includes(mediaFilter)),order=el("media-order").value;
+  if(order==="oldest")matches.reverse();
+  const key=JSON.stringify([mediaFilter,term,month,order,items,!!downloadTask,navigator.onLine]);if(key===mediaRenderKey){paintMediaBulkCopy();paintMediaPhotoBatch();return;}mediaRenderKey=key;
   for(const b of el("media-filters").querySelectorAll("[data-media-filter]")){
     const f=b.dataset.mediaFilter, count=f==="all"?items.length:items.filter(item=>item.categories.includes(f)).length;
     const name={all:"Все",photo:"Фото",file:"Файлы",link:"Ссылки",audio:"Аудио",video:"Видео"}[f];
@@ -2050,20 +2051,20 @@ async function copyCatalogLink(button){
 function closeMediaBrowser(restoreFocus=true){
   mediaCopyEpoch++;const dialog=el("media-browser");if(dialog.open)dialog.close();
   el("media-list").replaceChildren();paintMediaBulkCopy();paintMediaPhotoBatch();el("media-list").classList.remove("photo-grid");el("media-count").textContent="Только загруженная история.";el("media-load-status").textContent="";paintMediaMore();mediaCopyStatus("");
-  mediaFilter="all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();
+  mediaFilter="all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();el("media-order").value="newest";
   if(restoreFocus&&peer)el("chat-media").focus({preventScroll:true});
 }
 function openMediaBrowser(filter="all"){
   if(!peer||phase!=="linked"||el("privacy-cover").open)return;
   const dialog=el("media-browser");if(!dialog.open)dialog.showModal();
-  mediaFilter=["all","photo","file","link","audio","video"].includes(filter)?filter:"all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();mediaCopyStatus("");paintMediaBrowser();el("media-browser-close").focus();
+  mediaFilter=["all","photo","file","link","audio","video"].includes(filter)?filter:"all";mediaRenderKey="";el("media-query").value="";el("media-month").replaceChildren();el("media-order").value="newest";mediaCopyStatus("");paintMediaBrowser();el("media-browser-close").focus();
 }
 function returnViewerCatalog(kind){
   const s=kind==="photo"?photoCatalogReturn:kind==="audio"?audioCatalogReturn:textCatalogReturn;
   if(!s||s.epoch!==sessionEpoch||s.seq!==chatSeq||s.peer!==peer||phase!=="linked"||!el(kind+"-viewer").open||el("privacy-cover").open)return;
   const id=viewerMessageId(kind)||s.id;
   if(kind==="photo")closePhotoViewer(false);else if(kind==="audio")closeAudioViewer(false);else closeTextViewer(false);openMediaBrowser(s.filter);
-  el("media-query").value=s.query;el("media-month").value=s.month;paintMediaBrowser();
+  el("media-query").value=s.query;el("media-month").value=s.month;el("media-order").value=s.order||"newest";paintMediaBrowser();
   const buttons=[...el("media-list").querySelectorAll(kind==="photo"?'[data-catalog-action="photo"]':kind==="audio"?'[data-catalog-action="audio"],[data-catalog-action="video"],[data-catalog-action="media-preview"]':'[data-catalog-action="text-preview"]')];
   const target=buttons.find(b=>b.dataset.catalogId===id)||buttons.find(b=>b.dataset.catalogId===s.id);
   if(target){target.scrollIntoView({block:"nearest"});target.focus({preventScroll:true});}
@@ -2959,7 +2960,7 @@ el("media-browser").addEventListener("click",e=>{if(e.target===el("media-browser
 el("media-copy-all-links").addEventListener("click",()=>void copyCatalogLinks());
 el("media-load-photo-batch").addEventListener("click",loadCatalogPhotoBatch);
 el("media-load-older").addEventListener("click",()=>void loadMediaEarlier());
-el("media-month").addEventListener("change",()=>{mediaCopyEpoch++;mediaCopyStatus("");paintMediaBrowser();});
+for(const id of ["media-month","media-order"])el(id).addEventListener("change",()=>{mediaCopyEpoch++;mediaCopyStatus("");paintMediaBrowser();});
 el("media-list").addEventListener("keydown",e=>resultListKeys(e,el("media-list"),"[data-media-message]","media-query"));
 el("media-query").addEventListener("keydown",e=>{
   if(e.defaultPrevented||e.isComposing||e.repeat||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!el("media-browser").open||el("privacy-cover").open)return;
@@ -2984,13 +2985,13 @@ el("media-list").addEventListener("click",e=>{
     if(kind==="photo"){
       const item=mediaRecords().find(m=>m.id===action.dataset.catalogId);
       if(!item?.photoKey||!pictureCache.get(item.photoKey))return;
-      const catalog={epoch:sessionEpoch,seq:chatSeq,peer,id:item.id,filter:mediaFilter,query:el("media-query").value,month:el("media-month").value};
+      const catalog={epoch:sessionEpoch,seq:chatSeq,peer,id:item.id,filter:mediaFilter,query:el("media-query").value,month:el("media-month").value,order:el("media-order").value};
       jumpToMediaMessage(item.id);openPhotoViewer(item.photoKey,catalog);return;
     }
     if(downloadTask||!["file","audio","video","media-preview","text-preview"].includes(kind))return;
     const id=action.dataset.catalogId,entry=[...el("messages").querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===id);
     const target=entry?.querySelector("[data-"+kind+"]");if(!target||target.disabled)return;
-    const catalog=kind==="file"?null:{epoch:sessionEpoch,seq:chatSeq,peer,id,filter:mediaFilter,query:el("media-query").value,month:el("media-month").value};
+    const catalog=kind==="file"?null:{epoch:sessionEpoch,seq:chatSeq,peer,id,filter:mediaFilter,query:el("media-query").value,month:el("media-month").value,order:el("media-order").value};
     jumpToMediaMessage(id);target.focus({preventScroll:true});void downloadAttachment(target,catalog);return;
   }
   const b=e.target.closest("[data-media-message]");if(b)jumpToMediaMessage(b.dataset.mediaMessage);

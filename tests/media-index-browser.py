@@ -64,6 +64,10 @@ with sync_playwright() as p:
  pg.locator('#chat-info-media').click()
  assert pg.locator('#chat-info').is_hidden() and pg.locator('#media-browser').is_visible()
  assert pg.locator('[data-media-message]').count()==5
+ order=pg.locator('#media-order');assert order.input_value()=='newest'
+ before_sort=len(calls);order.select_option('oldest')
+ assert pg.locator('[data-media-message]').evaluate_all('(xs)=>xs.map(x=>x.dataset.mediaMessage)')==['1','2','3','5','6']
+ order.select_option('newest');assert pg.locator('[data-media-message]').evaluate_all('(xs)=>xs.map(x=>x.dataset.mediaMessage)')==['6','5','3','2','1'] and len(calls)==before_sort
  assert pg.locator('#media-month option').evaluate_all('(xs)=>xs.map(x=>x.value)')==['all','2026-11','2026-10','unknown']
  month=pg.locator('#media-month');month.select_option('2026-11')
  assert pg.locator('[data-media-message]').evaluate_all('(xs)=>xs.map(x=>x.dataset.mediaMessage)')==['5','3']
@@ -176,15 +180,15 @@ with sync_playwright() as p:
  assert pg.locator('[data-media-message="18"]').count()==0
  # Explicit return to the gallery restores its exact filter/month/query
  # with cached photos only; a privacy cover clears the return context.
- pg.locator('#media-query').fill('Photo');pg.locator('[data-catalog-action="photo"][data-catalog-id="17"]').click()
+ order.select_option('oldest');pg.locator('#media-query').fill('Photo');pg.locator('[data-catalog-action="photo"][data-catalog-id="17"]').click()
  assert pg.locator('#photo-back-catalog').is_visible() and pg.locator('#media-browser').is_hidden()
  pg.locator('#photo-back-catalog').click()
- assert pg.locator('#photo-viewer').is_hidden() and pg.locator('#media-query').input_value()=='Photo' and pg.locator('#media-month').input_value()=='2026-10'
+ assert pg.locator('#photo-viewer').is_hidden() and pg.locator('#media-query').input_value()=='Photo' and pg.locator('#media-month').input_value()=='2026-10' and order.input_value()=='oldest'
  assert pg.locator('[data-media-filter="photo"]').get_attribute('aria-pressed')=='true'
  assert pg.evaluate('()=>document.activeElement.dataset.catalogId')=='17'
  pg.locator('[data-catalog-action="photo"][data-catalog-id="17"]').click();pg.evaluate('()=>hideScreen()');pg.locator('#show-screen').click()
  assert pg.locator('#photo-back-catalog').is_hidden() and pg.evaluate('()=>photoCatalogReturn===null')
- pg.locator('#chat-media').click();pg.locator('[data-media-filter="photo"]').click()
+ pg.locator('#chat-media').click();assert order.input_value()=='newest';pg.locator('[data-media-filter="photo"]').click()
  pg.locator('#media-month').select_option('2026-11');assert pg.locator('[data-catalog-action="photo-load"][data-catalog-id="18"]').is_visible()
  assert len([x for x in calls if '/photo/' in x])==before+6
  assert not errors,errors
