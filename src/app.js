@@ -1467,26 +1467,33 @@ function closeBookmarks(restore=true){
   if(restore&&peer)el("room-name").focus({preventScroll:true});
 }
 function paintBookmarkMore(){
-  const b=el("bookmarks-load-older"),loading=bookmarkPage?.session.seq===chatSeq;
+  const b=el("bookmarks-load-older"),latest=el("bookmarks-load-latest"),loading=bookmarkPage?.session.seq===chatSeq;
+  const open=el("message-bookmarks").open&&bookmarkSession?.peer===peer;
   const missingEarlier=rows.length&&chatBookmarks().some(x=>Number(x.id)<rows[0].id);
-  const available=el("message-bookmarks").open&&bookmarkSession?.peer===peer&&!!missingEarlier&&older&&rows.length<=200;
-  show("bookmarks-load-older",el("message-bookmarks").open&&(!!available||loading));
-  b.disabled=!available||loading||bookmarkPage?.session.seq===chatSeq||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
-  b.textContent=loading?"Загружаем историю…":"Загрузить более ранние закладки";
-  b.setAttribute("aria-busy",String(loading));
+  const missingLater=rows.length&&chatBookmarks().some(x=>Number(x.id)>rows.at(-1).id);
+  const available=!!open&&!!missingEarlier&&older,latestAvailable=!!open&&!!missingLater&&historyWindow;
+  const blocked=loading||returningLatest||loadingLater||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq||!!searchScan||el("older").disabled||navigator.onLine===false||Date.now()<blockedUntil;
+  show("bookmarks-load-older",!!open&&(available||loading&&bookmarkPage.kind==="older"));
+  show("bookmarks-load-latest",!!open&&(latestAvailable||loading&&bookmarkPage.kind==="return"));
+  b.disabled=!available||blocked;latest.disabled=!latestAvailable||blocked;
+  b.textContent=loading&&bookmarkPage.kind==="older"?"Загружаем историю…":rows.length>200?"Перейти в более раннюю историю":"Загрузить более ранние закладки";
+  b.title=rows.length>200?"Окно истории сдвинется; закладки останутся.":"";
+  latest.textContent=loading&&bookmarkPage.kind==="return"?"Загружаем последние сообщения…":"К последним закладкам";
+  latest.title="Загрузить последние сообщения; окно истории сменится, закладки останутся.";
+  b.setAttribute("aria-busy",String(loading&&bookmarkPage.kind==="older"));latest.setAttribute("aria-busy",String(loading&&bookmarkPage.kind==="return"));
 }
-async function loadBookmarkEarlier(){
-  const b=el("bookmarks-load-older"),session=bookmarkSession;
-  if(b.hidden||b.disabled||!session||phase!=="linked"||el("privacy-cover").open)return;
-  const task={session};bookmarkPage=task;paintHistoryState();el("bookmarks-load-status").textContent="";
+async function loadBookmarkEarlier(kind="older"){
+  const b=el(kind==="return"?"bookmarks-load-latest":"bookmarks-load-older"),session=bookmarkSession;
+  if(!["older","return"].includes(kind)||b.hidden||b.disabled||!session||phase!=="linked"||el("privacy-cover").open)return;
+  const task={session,kind};bookmarkPage=task;paintHistoryState();el("bookmarks-load-status").textContent="";
   const current=()=>bookmarkPage===task&&bookmarkSession===session&&session.peer===peer&&session.seq===chatSeq&&session.epoch===sessionEpoch&&el("message-bookmarks").open&&!el("privacy-cover").open;
   try{
-    await fetchHistory("older");
-    if(current())el("bookmarks-load-status").textContent="Предыдущие сообщения загружены. Закладки обновлены.";
+    await fetchHistory(kind);
+    if(current())el("bookmarks-load-status").textContent=(kind==="return"?"Последние":"Предыдущие")+" сообщения загружены. Закладки обновлены.";
   }catch(e){
     if(current()){
       if(e.status===401)handle(e);
-      else{if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;el("bookmarks-load-status").textContent="Не удалось загрузить предыдущие сообщения. Повторите попытку.";paintSync();}
+      else{if(e.status===429&&e.retry)blockedUntil=Date.now()+e.retry*1000;el("bookmarks-load-status").textContent="Не удалось загрузить сообщения. Повторите попытку.";paintSync();}
     }
   }finally{if(bookmarkPage===task){bookmarkPage=null;paintHistoryState();}}
 }
@@ -2514,6 +2521,7 @@ el("bookmarks-query").addEventListener("keydown",e=>{
 });
 el("bookmarks-clear").addEventListener("click",clearChatBookmarks);
 el("bookmarks-load-older").addEventListener("click",()=>void loadBookmarkEarlier());
+el("bookmarks-load-latest").addEventListener("click",()=>void loadBookmarkEarlier("return"));
 el("chat-info-date").addEventListener("click",()=>{closeChatInfo(false);openDayPicker();});
 el("chat-info-start").addEventListener("click",()=>{closeChatInfo(false);toLoadedStart();});
 el("chat-info-end").addEventListener("click",()=>{closeChatInfo(false);el("timeline").focus({preventScroll:true});void toLatest();});

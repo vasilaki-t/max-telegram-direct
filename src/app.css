@@ -255,3 +255,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #dialog-kind-option{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:.76rem;margin-top:6px;color:var(--dim)}#dialog-kind{min-width:0;max-width:70%;min-height:32px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--text)}
 
 #message-results-earlier{width:100%;min-height:40px;margin-top:6px}#message-results-progress{display:block;color:var(--dim);font-size:.8rem}#message-results-progress:empty{display:none}
+
+#bookmarks-load-latest{width:100%;min-height:44px;margin:6px 0}

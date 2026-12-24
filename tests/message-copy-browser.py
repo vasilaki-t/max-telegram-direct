@@ -134,14 +134,22 @@ with sync_playwright() as p:
  assert filtered.is_hidden()
  pg.locator('#bookmarks-close').click()
  pg.locator('[data-message-menu="1"]').click();pg.locator('[data-message-action="bookmark"]').click()
- state['earlier']=True;pg.evaluate('async()=>{await historyTail;rows=rows.filter(m=>m.id===3);older=true;renderMessages()}')
+ state['earlier']=True;pg.evaluate('async()=>{await historyTail;rows=rows.filter(m=>m.id===3);for(let i=4;i<=242;i++)rows.push({id:i,text:"Synthetic "+i,out:false,sender:"",sender_name:"",at:"",media:null});older=true;renderMessages()}')
  pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
- load=pg.locator('#bookmarks-load-older');assert load.is_visible() and not older_calls
+ load=pg.locator('#bookmarks-load-older');assert load.is_visible() and not older_calls and load.inner_text()=='Перейти в более раннюю историю'
  load.click();pg.wait_for_function('()=>el("bookmarks-load-status").textContent.includes("Повторите")');assert len(older_calls)==1 and not load.is_disabled()
  q.fill('<script>');load.click();pg.locator('[data-bookmark-message="1"]').wait_for()
- assert len(older_calls)==2 and load.is_hidden() and q.input_value()=='<script>'
+ assert len(older_calls)==2 and load.is_hidden() and q.input_value()=='<script>' and pg.evaluate('()=>historyWindow&&rows.length===240')
  state['earlier']=False
  assert pg.locator('[data-bookmark-message="1"] mark').inner_text()=='<script>'
+ pg.locator('#bookmarks-close').click();pg.evaluate('()=>fetchHistory("return")')
+ pg.locator('[data-message-menu="2"]').click();pg.locator('[data-message-action="bookmark"]').click()
+ pg.evaluate('()=>{historyWindow=true;rows=rows.filter(m=>m.id===1);renderMessages()}')
+ pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
+ latest=pg.locator('#bookmarks-load-latest');assert latest.is_visible() and pg.locator('[data-bookmark-message="2"]').count()==0
+ latest.click();pg.locator('[data-bookmark-message="2"]').wait_for()
+ assert latest.is_hidden() and pg.evaluate('()=>!historyWindow&&messageBookmarks.size===2')
+ assert pg.locator('[data-bookmark-message="1"]').is_visible() and pg.locator('#bookmarks-load-status').inner_text().startswith('Последние сообщения загружены')
  pg.locator('#bookmarks-clear').click();pg.locator('#bookmarks-close').click()
  pg.locator('[data-message-menu="1"]').click();pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-actions').is_hidden() and pg.locator('#privacy-cover').is_visible();pg.locator('#show-screen').click()
