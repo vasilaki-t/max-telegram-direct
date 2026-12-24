@@ -35,6 +35,15 @@ with sync_playwright() as p:
  state['ids']=[81,82,83]+state['ids'];pg.evaluate('()=>listDialogs()')
  offset=pg.evaluate('(id)=>[...el("dialogs").querySelectorAll("[data-peer]")].find(b=>b.dataset.peer===id).getBoundingClientRect().top-el("dialogs").getBoundingClientRect().top',anchor[0])
  assert abs(offset-anchor[1])<3,(anchor,offset)
+ # On phones the list is display:none while a chat is open. Refresh
+ # reorders it without layout metrics; Back restores the actual old anchor.
+ pg.locator(f'[data-peer="{int(anchor[0])+1}"]').click()
+ if w<=640:assert pg.locator('#dialogs').is_hidden()
+ state['ids']=[85,86]+state['ids'];pg.evaluate('()=>listDialogs()')
+ if w<=640:pg.locator('#back').click()
+ else:pg.evaluate('()=>back()')
+ restored=pg.evaluate('(id)=>[...el("dialogs").querySelectorAll("[data-peer]")].find(b=>b.dataset.peer===id).getBoundingClientRect().top-el("dialogs").getBoundingClientRect().top',anchor[0])
+ assert abs(restored-anchor[1])<3,(anchor,restored)
  pg.evaluate('()=>el("dialogs").scrollTop=0');state['ids']=[84]+state['ids'];pg.evaluate('()=>listDialogs()')
  assert pg.locator('[data-peer]').first.get_attribute('data-peer')=='84' and pg.evaluate('()=>el("dialogs").scrollTop')==0
  pg.locator('#search').fill('иванов   семен');assert pg.locator('[data-peer]').count()==1 and pg.locator('[data-peer="12"]').is_visible()
