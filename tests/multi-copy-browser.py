@@ -21,6 +21,19 @@ with sync_playwright() as p:
  pg=b.new_context(viewport={'width':w,'height':h},is_mobile=w<500,has_touch=w<500,accept_downloads=True,timezone_id="UTC").new_page();pg.route('**/*',mock);errors=[];pg.on('pageerror',lambda e:errors.append(str(e)))
  pg.add_init_script('''(()=>{window.copied=[];Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>copied.push(t)}});})()''')
  pg.goto('https://max-test.local/index.html#WebAppData=synthetic-launch');pg.locator('[data-peer="1"]').click();pg.locator('[data-message-menu="1"]').wait_for()
+ # Select only real loaded text matches; file-only search results cannot be selected.
+ pg.locator('#find-message').click();pg.locator('#message-kind').select_option('file');pg.locator('#message-results-open').click()
+ assert pg.locator('#message-results-select').is_disabled()
+ pg.locator('#message-results-close').click();pg.locator('#message-kind').select_option('all');pg.locator('#message-query').fill('Second')
+ pg.locator('#message-results-open').click();assert pg.locator('#message-results-select').inner_text()=='Выбрать найденные (1)'
+ pg.locator('#message-results-select').click()
+ assert pg.locator('#selection-bar').is_visible() and pg.evaluate('()=>[...selectedMessages]')==['2']
+ assert pg.evaluate('()=>copied.length===0') and pg.locator('#message-search').is_visible()
+ pg.locator('#message-query').fill('synthetic');pg.locator('#message-results-open').click()
+ assert pg.locator('#message-results-select').inner_text()=='Добавить найденные (1)'
+ pg.locator('#message-results-select').click();assert pg.evaluate('()=>[...selectedMessages]')==['2','1']
+ pg.locator('#selection-close').click();pg.locator('#message-close').click()
+ assert pg.evaluate('()=>copied.length===0&&selectedMessages.size===0')
  pg.locator('#chat-tools').click();pg.locator('#select-messages').click()
  assert pg.locator('#selection-bar').is_visible() and pg.locator('[data-select-message="3"]').count()==0
  pg.locator('#selection-all').click();assert pg.locator('#selection-count').inner_text()=='Выбрано: 2' and pg.locator('#selection-all').inner_text()=='Снять'

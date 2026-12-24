@@ -1596,12 +1596,25 @@ function renderResultSnippet(item){
   if(item.hitStart<0||item.hitEnd<=item.hitStart){span.textContent=item.text;return span;}
   span.append(document.createTextNode(item.text.slice(0,item.hitStart)),node("mark",item.text.slice(item.hitStart,item.hitEnd),"message-search-hit"),document.createTextNode(item.text.slice(item.hitEnd)));return span;
 }
+function matchedTextIds(){
+  const matches=new Set(messageMatches);
+  return rows.filter(m=>m.text&&matches.has(String(m.id))).map(m=>String(m.id));
+}
+function selectMatchedMessages(){
+  const s=messageResultSession,b=el("message-results-select");
+  if(!el("message-results").open||b.disabled||!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||selectionBusy||el("privacy-cover").open)return;
+  const ids=matchedTextIds();if(!ids.length)return;
+  closeMessageResults(false);if(!selectionMode)setSelection(true);
+  ids.forEach(id=>selectedMessages.add(id));paintSelection();
+  el("selection-copy").focus({preventScroll:true});
+}
 function paintMessageResults(){
   if(!el("message-results").open)return;
   const s=messageResultSession;
   if(!s||s.peer!==peer||s.seq!==chatSeq||s.epoch!==sessionEpoch||phase!=="linked"||el("message-search").hidden){closeMessageResults(false);return;}
   const q=normalizeChatSearch(el("message-query").value),byId=new Map(rows.map(m=>[String(m.id),m]));
   const list=messageMatches.slice().reverse().map(id=>byId.get(id)).filter(Boolean).map(m=>{const date=m.at?new Date(m.at):null;return {id:String(m.id),author:m.out?"Вы":m.sender_name||"",date:localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"",...messageResultSnippet(m,q)};});
+  const selectable=matchedTextIds(),button=el("message-results-select");button.textContent=(selectionMode?"Добавить найденные":"Выбрать найденные")+" ("+selectable.length+")";button.disabled=!selectable.length||selectionBusy;
   const key=JSON.stringify([q,el("message-kind").value,el("message-author").value,el("message-date").value,messageMatch,list]);if(key===messageResultKey)return;messageResultKey=key;
   const root=el("message-results-list"),focus=document.activeElement?.dataset?.searchResult;root.replaceChildren();
   el("message-results-status").textContent="Только загруженная история · "+list.length;
@@ -2140,6 +2153,7 @@ el("message-results-open").addEventListener("click",openMessageResults);
 el("message-results-close").addEventListener("click",()=>closeMessageResults());
 el("message-results").addEventListener("cancel",e=>{e.preventDefault();closeMessageResults();});
 el("message-results").addEventListener("click",e=>{if(e.target===el("message-results"))closeMessageResults();});
+el("message-results-select").addEventListener("click",selectMatchedMessages);
 el("message-results-list").addEventListener("click",chooseMessageResult);
 el("message-results-list").addEventListener("keydown",e=>resultListKeys(e,el("message-results-list"),"[data-search-result]"));
 el("find-message").addEventListener("click",()=>el("message-search").hidden?openMessageSearch():closeMessageSearch(true));
