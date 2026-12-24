@@ -83,6 +83,13 @@ with sync_playwright() as p:
  pg.evaluate('()=>select("2")');pg.get_by_text('Other message',exact=True).wait_for()
  assert not pg.locator('.message-bookmark-mark').count()
  pg.locator('#room-name').click();assert pg.locator('#chat-info-bookmarks').is_hidden();pg.keyboard.press('Escape')
+ pg.evaluate('()=>back()');filtered=pg.locator('[data-filter="bookmarks"]')
+ assert filtered.is_visible() and filtered.inner_text()=='Закладки (1)'
+ filtered.click();assert pg.locator('[data-peer="1"]').is_visible() and pg.locator('[data-peer="2"]').count()==0
+ assert '(2)' in pg.locator('[data-open-bookmarks="1"]').get_attribute('aria-label')
+ pg.locator('[data-open-bookmarks="1"]').click();pg.locator('#message-bookmarks').wait_for(state='visible')
+ assert pg.locator('[data-bookmark-message]').evaluate_all('(xs)=>xs.map(x=>x.dataset.bookmarkMessage)')==['2','1']
+ pg.locator('#bookmarks-close').click();pg.evaluate('()=>back()');pg.locator('[data-filter="all"]').click()
  pg.evaluate('()=>select("1")');pg.locator('[data-message-id="1"] .message-bookmark-mark').wait_for()
  assert pg.evaluate('()=>messageBookmarks.size===2&&[...messageBookmarks.values()].every(x=>Object.keys(x).sort().join(",")==="id,peer")')
  assert pg.evaluate('()=>!Object.keys(localStorage).some(k=>k.includes("bookmark"))')
@@ -98,6 +105,7 @@ with sync_playwright() as p:
  pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click();pg.locator('#bookmarks-clear').click()
  assert pg.locator('#bookmarks-status').inner_text()=='Загружено 0 из 0 закладок'
  assert pg.evaluate('()=>messageBookmarks.size===0') and pg.locator('.message-bookmark-mark').count()==0
+ assert filtered.is_hidden()
  pg.locator('#bookmarks-close').click()
  pg.locator('[data-message-menu="1"]').click();pg.keyboard.press('Escape');assert pg.locator('#message-actions').is_hidden()
  pg.locator('[data-message-menu="1"]').click();pg.evaluate('()=>hideScreen()');assert pg.locator('#message-actions').is_hidden() and pg.locator('#privacy-cover').is_visible();pg.locator('#show-screen').click()

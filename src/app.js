@@ -829,10 +829,13 @@ function renderDialogs(){
   const draftCount=dialogs.filter(d=>hasDraft(d.id)).length;
   const favoriteCount=dialogs.filter(d=>favorites.has(d.id)).length;
   const failedCount=dialogs.filter(d=>pending.get(d.id)?.status==="failed").length;
+  const bookmarkCounts=new Map();for(const x of messageBookmarks.values())bookmarkCounts.set(x.peer,(bookmarkCounts.get(x.peer)||0)+1);
+  const bookmarkChatCount=dialogs.filter(d=>bookmarkCounts.has(d.id)).length;
   for(const b of el("dialog-filters").querySelectorAll("[data-filter]")){
-    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:f==="favorite"?favoriteCount:f==="failed"?failedCount:null;
-    const label=f==="all"?"Все":f==="unread"?"Новые":f==="favorite"?"★":f==="failed"?"Не подтверждено":"Черновики";
+    const f=b.dataset.filter,count=f==="unread"?unreadCount:f==="draft"?draftCount:f==="favorite"?favoriteCount:f==="failed"?failedCount:f==="bookmarks"?bookmarkChatCount:null;
+    const label=f==="all"?"Все":f==="unread"?"Новые":f==="favorite"?"★":f==="failed"?"Не подтверждено":f==="bookmarks"?"Закладки":"Черновики";
     if(f==="failed")b.hidden=!failedCount&&dialogFilter!=="failed";
+    if(f==="bookmarks")b.hidden=!bookmarkChatCount&&dialogFilter!=="bookmarks";
     b.textContent=label+(count?" ("+count+")":"");
     b.setAttribute("aria-pressed",String(f===dialogFilter));
   }
@@ -840,21 +843,21 @@ function renderDialogs(){
   const titleMatch=d=>tokens.every(token=>normalizeChatSearch(d.title).includes(token));
   const previewMatch=d=>includePreview&&tokens.every(token=>normalizeChatSearch(d.title+" "+d.preview).includes(token));
   const list=dialogs.filter(d=>(titleMatch(d)||previewMatch(d))&&
-    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)||dialogFilter==="failed"&&pending.get(d.id)?.status==="failed"));
+    (dialogFilter==="all"||dialogFilter==="unread"&&d.unread>0||dialogFilter==="draft"&&hasDraft(d.id)||dialogFilter==="favorite"&&favorites.has(d.id)||dialogFilter==="failed"&&pending.get(d.id)?.status==="failed"||dialogFilter==="bookmarks"&&bookmarkCounts.has(d.id)));
   show("dialog-search-count",!!term);el("dialog-search-count").textContent="Найдено чатов: "+list.length+(includePreview?" · имя и последнее сообщение":" · имя");
   const favoriteFirst=el("favorite-first").checked,unreadFirst=el("unread-first").checked;
   const selectedOptions=Number(includePreview)+Number(favoriteFirst)+Number(unreadFirst)+Number(el("enter-send").checked)+Number(el("draft-preview").checked);
   el("list-options").textContent="Настройки"+(selectedOptions?" ("+selectedOptions+")":"");
   if((favoriteFirst||unreadFirst)&&dialogFilter==="all")list.sort((a,b)=>(favoriteFirst?Number(favorites.has(b.id))-Number(favorites.has(a.id)):0)||(unreadFirst?Number(b.unread>0)-Number(a.unread>0):0));
   const now=new Date();
-  const key=JSON.stringify([term,includePreview,favoriteFirst,unreadFirst,el("draft-preview").checked,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id),pending.get(d.id)?.status||""])]);
+  const key=JSON.stringify([term,includePreview,favoriteFirst,unreadFirst,el("draft-preview").checked,dialogFilter,peer,localDay(now),list.map(d=>[d.id,d.title,d.preview,d.unread,d.at,d.avatar_id,hasDraft(d.id),favorites.has(d.id),pending.get(d.id)?.status||"",bookmarkCounts.get(d.id)||0])]);
   if(key===dialogRenderKey){
     if(peer&&el("draft-preview").checked){const current=[...root.querySelectorAll("[data-peer]")].find(b=>b.dataset.peer===peer)?.querySelector(".draft-indicator");if(current){const value=draftPreview(peer);if(current.textContent!==value)current.textContent=value;}}
     return;
   }
   const view=JSON.stringify([term,includePreview,favoriteFirst,unreadFirst,dialogFilter]),sameView=view===dialogViewKey;
   dialogRenderKey=key;dialogViewKey=view;
-  const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite;
+  const focus=document.activeElement?.dataset?.peer,starFocus=document.activeElement?.dataset?.favorite,bookmarkFocus=document.activeElement?.dataset?.openBookmarks;
   // The server may reorder recent dialogs on every refresh. Keep the first
   // visible conversation in place unless the user has changed the filter.
   const top=root.getBoundingClientRect().top,oldScroll=root.scrollTop;
@@ -875,12 +878,18 @@ function renderDialogs(){
     if(pendingLabel)btn.setAttribute("aria-description",pendingLabel);
 
     if(foundInPreview)btn.title=d.preview;
-    const star=node("button",favorites.has(d.id)?"★":"☆","dialog-star");
-    star.type="button";star.dataset.favorite=d.id;star.setAttribute("aria-pressed",String(favorites.has(d.id)));
-    star.title=(favorites.has(d.id)?"Убрать из избранного: ":"В избранное до выхода: ")+d.title;star.setAttribute("aria-label",star.title);
+    const star=node("button",dialogFilter==="bookmarks"?"▣":favorites.has(d.id)?"★":"☆","dialog-star");
+    star.type="button";
+    if(dialogFilter==="bookmarks"){
+      star.dataset.openBookmarks=d.id;star.title="Открыть локальные закладки: "+d.title+" ("+bookmarkCounts.get(d.id)+")";
+      star.setAttribute("aria-label",star.title);
+    }else{
+      star.dataset.favorite=d.id;star.setAttribute("aria-pressed",String(favorites.has(d.id)));
+      star.title=(favorites.has(d.id)?"Убрать из избранного: ":"В избранное до выхода: ")+d.title;star.setAttribute("aria-label",star.title);
+    }
     li.append(btn,star);root.append(li);
   }
-  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":dialogFilter==="favorite"?"Нет избранных чатов. Нажмите ☆ рядом с чатом.":dialogFilter==="failed"?"Нет сообщений с неподтверждённой отправкой.":"Нет недавних диалогов","fine"));
+  if(!list.length)root.append(node("li",term?"Ничего не найдено":dialogFilter==="unread"?"Нет непрочитанных чатов":dialogFilter==="draft"?"Нет черновиков":dialogFilter==="favorite"?"Нет избранных чатов. Нажмите ☆ рядом с чатом.":dialogFilter==="failed"?"Нет сообщений с неподтверждённой отправкой.":dialogFilter==="bookmarks"?"Нет чатов с локальными закладками.":"Нет недавних диалогов","fine"));
   const buttons=[...root.querySelectorAll("[data-peer]")];
   if(!sameView)root.scrollTop=0;
   else if(anchorId){const next=buttons.find(b=>b.dataset.peer===anchorId);
@@ -888,6 +897,7 @@ function renderDialogs(){
     else root.scrollTop=oldScroll;
   }else if(oldScroll<=3)root.scrollTop=0;
   if(focus)(buttons.find(b=>b.dataset.peer===focus)||el("search")).focus({preventScroll:true});
+  else if(bookmarkFocus)([...root.querySelectorAll("[data-open-bookmarks]")].find(b=>b.dataset.openBookmarks===bookmarkFocus)||el("dialog-filters").querySelector('[data-filter="bookmarks"]'))?.focus({preventScroll:true});
   else if(starFocus)(Array.from(root.querySelectorAll("[data-favorite]")).find(b=>b.dataset.favorite===starFocus)||el("dialog-filters").querySelector('[data-filter="favorite"]'))?.focus({preventScroll:true});
 }
 async function listDialogs(){
@@ -1242,6 +1252,7 @@ function toggleBookmark(id){
   const key=bookmarkKey(id);
   if(messageBookmarks.has(key))messageBookmarks.delete(key);
   else{messageBookmarks.set(key,{peer,id});if(messageBookmarks.size>64)messageBookmarks.delete(messageBookmarks.keys().next().value);}
+  renderDialogs();
 }
 function closeBookmarks(restore=true){
   bookmarkSession=null;bookmarkRenderKey="";
@@ -1272,7 +1283,7 @@ function chooseBookmark(e){
 function clearChatBookmarks(){
   if(!bookmarkSession||bookmarkSession.peer!==peer||bookmarkSession.seq!==chatSeq||bookmarkSession.epoch!==sessionEpoch)return;
   for(const x of chatBookmarks())messageBookmarks.delete(bookmarkKey(x.id));
-  renderMessages({anchor:true});paintBookmarks();
+  renderDialogs();renderMessages({anchor:true});paintBookmarks();
 }
 function mediaRecords(){
   const entries=new Map(Array.from(el("messages").querySelectorAll("[data-message-id]")).map(n=>[n.dataset.messageId,n]));
@@ -2091,7 +2102,13 @@ function resultListKeys(e,root,selector){
   e.preventDefault();focusDialog(next);
 }
 
+async function openDialogBookmarks(id){
+  if(phase!=="linked"||el("privacy-cover").open||!dialogs.some(d=>d.id===id)||![...messageBookmarks.values()].some(x=>x.peer===id))return;
+  const epoch=sessionEpoch,coverEpoch=privacyEpoch,task=select(id,true),seq=chatSeq;await task;
+  if(epoch===sessionEpoch&&coverEpoch===privacyEpoch&&seq===chatSeq&&peer===id&&phase==="linked"&&!el("privacy-cover").open)openBookmarks();
+}
 el("dialogs").addEventListener("click",e=>{
+  const bookmarks=e.target.closest("[data-open-bookmarks]");if(bookmarks){void openDialogBookmarks(bookmarks.dataset.openBookmarks);return;}
   const star=e.target.closest("[data-favorite]");
   if(star){const id=star.dataset.favorite;if(!dialogs.some(d=>d.id===id))return;
     if(favorites.has(id))favorites.delete(id);else favorites.add(id);renderDialogs();return;}

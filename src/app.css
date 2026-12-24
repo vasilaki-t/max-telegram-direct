@@ -219,3 +219,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #photo-stage #photo-viewer-image,#photo-stage.zoomed #photo-viewer-image{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(var(--photo-rotation))}
 #photo-stage #photo-canvas.quarter-turn #photo-viewer-image{width:var(--canvas-height);height:100cqw}
 #photo-rotate{min-width:40px}
+
+#dialog-filters [data-filter="bookmarks"]{flex:1 1 auto}#dialogs [data-open-bookmarks]{color:var(--link);font-weight:700}
