@@ -43,6 +43,13 @@ with sync_playwright() as p:
  pg.locator('#text-prev').click();assert pg.locator('#text-viewer-content mark').inner_text()=='Привет'
  pg.locator('#text-find').fill('[точка.]');assert pg.locator('#text-find-status').inner_text()=='1 / 1' and pg.locator('#text-viewer-content mark').inner_text()=='[точка.]'
  pg.locator('#text-find').fill('x-no');assert pg.locator('#text-find-status').inner_text()=='Совпадений нет'
+ line=pg.locator('#text-line-number');line.fill('2');line.press('Enter')
+ assert pg.locator('#text-viewer-content mark').text_content()=='Привет! привет! [точка.]' and pg.locator('#text-find').input_value()=='' and pg.locator('#text-find-status').inner_text()=='Строка 2 из 4'
+ line.fill('99');pg.locator('#text-line-go').click();assert pg.locator('#text-find-status').inner_text()=='Укажите строку от 1 до 4.'
+ line.fill('4');pg.locator('#text-line-go').click()
+ assert pg.locator('#text-viewer-content mark.empty-line-mark').count()==1 and pg.locator('#text-viewer-content').text_content()==payload.decode("utf-8-sig")
+ pg.locator('#text-wrap').click();assert pg.locator('#text-viewer-content mark.empty-line-mark').count()==1
+ pg.locator('#text-find').fill('LONG_END');assert pg.locator('#text-viewer-content mark').text_content()=='LONG_END' and line.input_value()==''
  pg.locator('#text-copy').click();pg.get_by_text('Текст скопирован.').wait_for();assert pg.evaluate('()=>window.copiedText')==payload.decode("utf-8-sig")
  before=len(file_calls)
  with pg.expect_download() as direct:pg.locator('#text-download').click()
@@ -52,7 +59,7 @@ with sync_playwright() as p:
  pg.locator('#text-viewer-close').click();assert pg.locator('#text-find').input_value()=='';assert pg.locator('#text-viewer-content').text_content()=='' and pg.locator('#text-file-lines').inner_text()=='' and pg.locator('#text-wrap').get_attribute('aria-pressed')=='true'
  assert pg.locator('#text-download').is_disabled() and pg.evaluate('()=>textBlob===null&&!textFilename')
  pg.locator('[data-text-preview="4"]').click();pg.locator('#text-viewer').wait_for(state='visible')
- assert pg.locator('#text-download').is_enabled() and pg.locator('#text-copy').is_disabled()
+ assert pg.locator('#text-download').is_enabled() and pg.locator('#text-copy').is_disabled() and line.is_disabled() and pg.locator('#text-line-go').is_disabled()
  before=len(file_calls)
  with pg.expect_download() as empty:pg.locator('#text-download').click()
  assert empty.value.suggested_filename=='empty.txt' and empty.value.path().read_bytes()==b'' and len(file_calls)==before

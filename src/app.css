@@ -243,3 +243,5 @@ body.privacy-hidden #app{visibility:hidden}#privacy-cover{width:100%;height:100%
 #bookmarks-query{width:100%;min-height:38px;padding:7px 9px;margin:7px 0;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--text)}#bookmarks-list{max-height:49dvh}
 
 #bookmarks-load-older{width:100%;min-height:44px;margin:6px 0}#bookmarks-load-status:empty{display:none}#bookmarks-load-status{font-size:.8rem;color:var(--dim);margin:4px 0}
+
+#text-line-form{display:flex;gap:6px;align-items:center;margin-top:6px}#text-line-number{width:85px;min-height:36px;padding:5px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--text)}#text-line-go{min-height:36px}#text-viewer-content .empty-line-mark{display:inline-block;width:4px;height:1em;vertical-align:middle}

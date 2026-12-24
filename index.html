@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/client-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/client-180.png">
 <title>Telegram · приватный клиент</title>
-<link rel="stylesheet" href="./assets/app.d7bf9aec2189482a.css"><script defer src="./assets/app.c39ad11bf9f724a1.js"></script>
+<link rel="stylesheet" href="./assets/app.ce22b82e516cc51d.css"><script defer src="./assets/app.5c0cfa0ca54cd4cf.js"></script>
 </head>
 <body>
 <div id="app">
@@ -138,7 +138,7 @@
   <div class="photo-viewer-bar"><strong id="text-viewer-name">Текстовый файл</strong><button id="text-viewer-close" class="quiet" type="button" aria-label="Закрыть текстовый файл">×</button></div>
   <small>Просмотр обычного текста. Содержимое не выполняется.</small>
   <div id="text-viewer-tools"><input id="text-find" type="search" maxlength="120" placeholder="Найти в файле" aria-label="Найти в текстовом файле" autocomplete="off"><button id="text-prev" class="quiet" type="button" aria-label="Предыдущее совпадение" disabled>↑</button><button id="text-next" class="quiet" type="button" aria-label="Следующее совпадение" disabled>↓</button><button id="text-wrap" type="button" class="quiet" aria-pressed="true" aria-label="Перенос строк">Перенос ✓</button><button id="text-download" type="button" class="quiet" aria-label="Скачать оригинал загруженного текстового вложения" disabled>↓ Файл</button><button id="text-copy" class="quiet" type="button" aria-label="Копировать весь текстовый файл">Копировать</button></div>
-  <small id="text-file-lines"></small><small id="text-find-status" role="status"></small>
+  <form id="text-line-form" novalidate><label for="text-line-number">Строка</label><input id="text-line-number" type="number" inputmode="numeric" min="1" step="1" aria-label="Номер строки" autocomplete="off"><button id="text-line-go" class="quiet" type="submit">Перейти</button></form><small id="text-file-lines"></small><small id="text-find-status" role="status"></small>
   <pre id="text-viewer-content" tabindex="0"></pre>
 </dialog>
 <dialog id="privacy-cover" aria-labelledby="privacy-title">
