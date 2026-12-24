@@ -17,7 +17,7 @@ let messageMatches=[],messageMatch=null,lastRenderedDay="",renderedUnreadCount=0
 let dialogFilter="all";
 let selectionMode=false,selectionEpoch=0,selectionBusy=false;const selectedMessages=new Set();
 let lastSync=0,syncProblem=false,syncManual=false;
-const playbackPositions=new Map();let playbackResume=null;
+const playbackPositions=new Map(),mediaRateChoices=["0.5","0.75","1","1.25","1.5","1.75","2","2.5"];let playbackResume=null,mediaRates={audio:1,video:1};
 let textBlob=null,textFilename="";
 let mediaOriginal=null,mediaFilename="";
 let photoSwipe=null,photoTap=null,photoTouchZoomAt=0,photoRotation=0,viewerKey=null,downloadTask=null,audioUrl="",audioMid="",textMid="",textValue="",textHits=[],textIndex=-1,textViewerEpoch=0,mediaFilter="all",mediaRenderKey="",mediaCopyEpoch=0;
@@ -716,7 +716,7 @@ function updateMediaControls(){
   const p=activeMediaPlayer(),seekable=!!p&&Number.isFinite(p.duration)&&p.duration>0;
   el("media-back").disabled=!seekable;el("media-forward").disabled=!seekable;
   el("media-rate").disabled=!p;
-  if(p&&["1","1.25","1.5","2"].includes(String(p.playbackRate)))el("media-rate").value=String(p.playbackRate);
+  if(p&&mediaRateChoices.includes(String(p.playbackRate)))el("media-rate").value=String(p.playbackRate);
   updateMediaNeighbors();
 }
 function seekMedia(delta){
@@ -755,7 +755,7 @@ function openAudioViewer(blob,mime,name,id,filename=name){
   closeAudioViewer(false);mediaOriginal=blob;mediaFilename=filename;el("media-download-original").disabled=false;audioUrl=URL.createObjectURL(new Blob([blob],{type:mime}));audioMid=id;playbackResume={key:JSON.stringify([peer,id,mime,name]),size:blob.size,epoch:sessionEpoch,seq:chatSeq,applied:false};
   const video=mime.startsWith("video/"),player=el(video?"video-player":"audio-player");
   el("audio-viewer-title").textContent=video?"Видео":"Аудио";el("audio-close").setAttribute("aria-label",video?"Закрыть видео":"Закрыть аудио");
-  el("audio-name").textContent=name;player.hidden=false;player.src=audioUrl;player.playbackRate=1;updateMediaControls();
+  el("audio-name").textContent=name;player.hidden=false;player.src=audioUrl;player.playbackRate=mediaRates[video?"video":"audio"];updateMediaControls();
   el("audio-viewer").showModal();el("audio-close").focus();
 }
 async function boundedFile(response,task){
@@ -1875,7 +1875,7 @@ function back(restoreFocus=false){
     (dialogButtons().find(b=>b.dataset.peer===previous)||el("search")).focus({preventScroll:true});
   }
 }
-function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
+function reset(){dialogs=[];recentSearchIds.length=0;closeRecentSearches();favorites.clear();dialogFilter="all";back();readingPositions.clear();clearPictures();drafts.clear();pending.clear();playbackPositions.clear();mediaRates={audio:1,video:1};messageBookmarks.clear();el("write").value="";el("search").value="";el("search-preview").checked=false;el("favorite-first").checked=false;el("unread-first").checked=false;el("enter-send").checked=false;el("draft-preview").checked=false;paintSendShortcut();show("list-option-panel",false);el("list-options").setAttribute("aria-expanded","false");composerState();renderDialogs();}
 async function showNotifications(){
   if(demo||browserSession||phase!=="linked")return;
   const p=await api("telegram/notifications");
@@ -2343,7 +2343,7 @@ el("media-prev-item").addEventListener("click",()=>switchMediaItem(-1));
 el("media-next-item").addEventListener("click",()=>switchMediaItem(1));
 el("media-back").addEventListener("click",()=>seekMedia(-10));
 el("media-forward").addEventListener("click",()=>seekMedia(10));
-el("media-rate").addEventListener("change",()=>{const p=activeMediaPlayer(),v=el("media-rate").value;if(p&&["1","1.25","1.5","2"].includes(v))p.playbackRate=Number(v);});
+el("media-rate").addEventListener("change",()=>{const p=activeMediaPlayer(),v=el("media-rate").value;if(p&&mediaRateChoices.includes(v)){mediaRates[p.id==="video-player"?"video":"audio"]=Number(v);p.playbackRate=Number(v);}});
 for(const id of ["audio-player","video-player"])for(const event of ["loadedmetadata","durationchange","ratechange","emptied"])el(id).addEventListener(event,()=>{updateMediaControls();if(event==="loadedmetadata"||event==="durationchange")restoreMediaPosition(el(id));});
 el("media-download-original").addEventListener("click",downloadMediaOriginal);
 el("audio-close").addEventListener("click",()=>closeAudioViewer());

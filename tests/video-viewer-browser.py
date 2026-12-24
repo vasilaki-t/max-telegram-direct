@@ -30,6 +30,7 @@ with sync_playwright() as p:
  play=pg.locator('[data-video="1"]');play.wait_for();play.click();pg.locator('#audio-viewer').wait_for(state='visible')
  pg.wait_for_function('()=>el("video-player").readyState>=1')
  assert pg.evaluate('()=>el("video-player").paused&&Math.abs(el("video-player").duration-1)<.1&&el("video-player").videoWidth===160')
+ pg.locator('#media-rate').select_option('2.5');assert pg.evaluate('()=>el("video-player").playbackRate===2.5&&el("video-player").paused&&mediaRates.audio===1')
  pg.locator('#media-rate').select_option('2')
  assert pg.evaluate('()=>el("video-player").playbackRate===2&&el("video-player").paused')
  pg.locator('#media-forward').click();pg.wait_for_function('()=>Math.abs(el("video-player").currentTime-el("video-player").duration)<.05')
@@ -42,6 +43,6 @@ with sync_playwright() as p:
  assert pg.locator('#audio-viewer').is_hidden()
  with pg.expect_download() as dl:pg.locator('[data-file="1"]').click()
  assert dl.value.path().read_bytes()==video
- play.click();pg.locator('#audio-viewer').wait_for(state='visible');assert pg.locator('#media-rate').input_value()=='1';pg.evaluate('()=>back()')
+ play.click();pg.locator('#audio-viewer').wait_for(state='visible');assert pg.locator('#media-rate').input_value()=='1.5';pg.evaluate('()=>back()')
  assert pg.locator('#audio-viewer').is_hidden() and pg.evaluate('()=>!audioUrl&&!el("video-player").getAttribute("src")')
  assert not errors,errors;print(w,'explicit WebM playback, safe format guard, download unchanged and chat cleanup pass');b.close()
