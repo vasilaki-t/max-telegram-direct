@@ -106,7 +106,8 @@ with sync_playwright() as p:
  assert pg.locator('#photo-viewer-next').is_disabled() and pg.locator('#photo-zoom').get_attribute('aria-pressed')=='false' and rotation_is(0)
  pg.keyboard.press('ArrowLeft')
  assert pg.locator('#photo-viewer-count').inner_text().startswith('1 из 2')
- pg.keyboard.press('Escape');assert pg.locator('#photo-viewer').is_hidden()
+ pg.locator('#photo-viewer-next').click();pg.locator('#photo-jump-message').click();assert pg.locator('#photo-viewer').is_hidden() and pg.locator('[data-message-id="2"]').evaluate('(n)=>n.classList.contains("media-jump")')
+ assert pg.evaluate('()=>document.activeElement.closest("[data-message-id]").dataset.messageId')=='2'
  assert pg.locator('#photo-viewer-image').get_attribute('src') is None
  pg.locator('[data-message-id="1"] .photo-preview').click()
  assert pg.locator('#photo-viewer-file').is_visible()

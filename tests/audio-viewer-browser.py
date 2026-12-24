@@ -56,7 +56,7 @@ with sync_playwright() as p:
  pg.locator('#media-rate').select_option('1.5')
  assert pg.evaluate('()=>el("audio-player").playbackRate===1.5')
  pg.evaluate('()=>el("audio-player").play()');pg.wait_for_function('()=>!el("audio-player").paused')
- pg.locator('#audio-close').click();assert pg.evaluate('()=>!audioUrl&&!mediaOriginal&&!mediaFilename&&el("media-download-original").disabled&&!el("audio-player").getAttribute("src")&&el("audio-player").paused')
+ pg.locator('#audio-jump-message').click();assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")');assert pg.evaluate('()=>!audioUrl&&!mediaOriginal&&!mediaFilename&&el("media-download-original").disabled&&!el("audio-player").getAttribute("src")&&el("audio-player").paused')
  pg.locator('[data-audio="2"]').click();pg.get_by_text('Неподдерживаемый аудиофайл. Попробуйте скачать вложение.').wait_for()
  assert pg.locator('#audio-viewer').is_hidden()
  with pg.expect_download() as dl:pg.locator('[data-file="1"]').click()

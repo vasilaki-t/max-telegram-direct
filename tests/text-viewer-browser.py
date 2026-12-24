@@ -56,7 +56,7 @@ with sync_playwright() as p:
  assert direct.value.suggested_filename=='sample.txt' and direct.value.path().read_bytes()==payload
  assert len(file_calls)==before and pg.locator('#text-viewer').is_visible()
 
- pg.locator('#text-viewer-close').click();assert pg.locator('#text-find').input_value()=='';assert pg.locator('#text-viewer-content').text_content()=='' and pg.locator('#text-file-lines').inner_text()=='' and pg.locator('#text-wrap').get_attribute('aria-pressed')=='true'
+ pg.locator('#text-jump-message').click();assert pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")') and pg.locator('#text-viewer').is_hidden();assert pg.locator('#text-find').input_value()=='';assert pg.locator('#text-viewer-content').text_content()=='' and pg.locator('#text-file-lines').inner_text()=='' and pg.locator('#text-wrap').get_attribute('aria-pressed')=='true'
  assert pg.locator('#text-download').is_disabled() and pg.evaluate('()=>textBlob===null&&!textFilename')
  pg.locator('[data-text-preview="4"]').click();pg.locator('#text-viewer').wait_for(state='visible')
  assert pg.locator('#text-download').is_enabled() and pg.locator('#text-copy').is_disabled() and line.is_disabled() and pg.locator('#text-line-go').is_disabled()
