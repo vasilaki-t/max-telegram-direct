@@ -29,15 +29,18 @@ with sync_playwright() as p:
  assert pg.locator('#send').is_disabled()
  pg.evaluate('''()=>{const original=window.fetch;window.fetch=(url,opts)=>String(url).endsWith('/api/dialogs/1/send')?new Promise(resolve=>{window.releaseSend=()=>{window.fetch=original;resolve(new Response("{}",{headers:{"Content-Type":"application/json"}}));};}):original(url,opts);}''')
  pg.locator('#write').fill('first');pg.locator('#send').click();assert pg.locator('#send-status').is_visible()
- pg.locator('#write').fill('newer draft')
- open_chat(pg,'2');pg.locator('#write').fill('second draft')
+ pg.locator('#write').fill('newer draft');pg.locator('#write').evaluate('(f)=>f.setSelectionRange(1,5,"backward")')
+ open_chat(pg,'2');pg.locator('#write').fill('second draft');pg.locator('#write').evaluate('(f)=>f.setSelectionRange(2,2)')
  pg.evaluate('()=>releaseSend()');pg.wait_for_function('()=>!busy')
  assert pg.locator('#write').input_value()=='second draft'
- open_chat(pg,'1');assert pg.locator('#write').input_value()=='newer draft'
+ open_chat(pg,'1');assert pg.locator('#write').input_value()=='newer draft' and pg.locator('#write').evaluate('(f)=>[f.selectionStart,f.selectionEnd,f.selectionDirection]')==[1,5,'backward']
+ assert pg.evaluate('()=>document.activeElement.id!=="write"')
+ open_chat(pg,'2');assert pg.locator('#write').evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[2,2]
+ open_chat(pg,'1');assert pg.locator('#write').evaluate('(f)=>[f.selectionStart,f.selectionEnd]')==[1,5]
  pg.locator('#write').fill('retry me');state['fail']=True;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
  assert pg.locator('#write').input_value()=='retry me';assert pg.locator('#send-status').is_visible()
  state['fail']=False;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
- assert pg.locator('#write').input_value()=='' and pg.locator('#send').is_disabled()
+ assert pg.locator('#write').input_value()=='' and pg.locator('#send').is_disabled() and pg.evaluate('()=>!draftPositions.has("1")')
  assert len(sends)==2 and sends[0][1]['request_id']==sends[1][1]['request_id'],sends
  # Explicit retry of the old request works without replacing a newer draft.
  pg.locator('#write').fill('Old message <script>\n'+ 'long '*30);state['fail']=True;pg.locator('#send').click();pg.wait_for_function('()=>!busy')
@@ -102,5 +105,5 @@ with sync_playwright() as p:
  pg.evaluate('()=>sendComposerText()');assert len(sends)==before
  state['fail']=False;retry.click();pg.wait_for_function('()=>!busy')
  assert not pg.locator('#send').is_disabled() and pg.locator('#write').input_value()=='Ninth new draft'
- pg.evaluate('()=>reset()');assert pg.evaluate('()=>!pendingOlder.size && !pending.size')
+ pg.evaluate('()=>reset()');assert pg.evaluate('()=>!pendingOlder.size && !pending.size && !draftPositions.size')
  assert not errors,errors;print(w,'newer drafts preserved across two chats; retry uses same request ID; empty send disabled');b.close()
