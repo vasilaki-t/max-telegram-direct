@@ -1481,12 +1481,13 @@ function armSelectionRange(){
   if(!selectionMode||selectionBusy||!selectionAnchor||!selectedMessages.has(selectionAnchor)||el("privacy-cover").open)return;
   rangeArmed=!rangeArmed;paintSelection();
 }
+function messageTranscriptValue(m){
+  const date=m.at?new Date(m.at):null,when=localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"Дата не указана";
+  const name=m.out?"Вы":m.sender_name||"Отправитель не указан";
+  return "["+when+"] "+name+"\n"+m.text;
+}
 function selectedTranscriptValue(){
-  return rows.filter(m=>selectedMessages.has(String(m.id))&&m.text).map(m=>{
-    const date=m.at?new Date(m.at):null,when=localDay(date)?dayFormat.format(date)+" "+dateFormat.format(date):"Дата не указана";
-    const name=m.out?"Вы":m.sender_name||"Отправитель не указан";
-    return "["+when+"] "+name+"\n"+m.text;
-  }).join("\n\n");
+  return rows.filter(m=>selectedMessages.has(String(m.id))&&m.text).map(messageTranscriptValue).join("\n\n");
 }
 function exportSelection(){
   if(!selectionMode||selectionBusy||!peer||phase!=="linked"||el("privacy-cover").open)return;
@@ -1589,20 +1590,21 @@ function fallbackCopy(text,parent=document.body){
   catch{return false;}
   finally{helper.remove();if(focused?.isConnected)focused.focus({preventScroll:true});}
 }
-async function copyMessage(button){
+async function copyMessage(button,withMeta=false){
   if(phase!=="linked"||!peer||el("privacy-cover").open)return;
   const m=rows.find(row=>String(row.id)===button.dataset.copy);
   if(!m?.text)return;
+  const value=withMeta?messageTranscriptValue(m):m.text,success=withMeta?"Сообщение с датой и автором скопировано.":"Текст скопирован.";
   const epoch=sessionEpoch,seq=chatSeq,coverEpoch=privacyEpoch;let copied=false;
   button.disabled=true;
   try{
     if(navigator.clipboard?.writeText){
-      try{await navigator.clipboard.writeText(m.text);copied=true;}catch{}
+      try{await navigator.clipboard.writeText(value);copied=true;}catch{}
     }
     if(epoch!==sessionEpoch||seq!==chatSeq||coverEpoch!==privacyEpoch||el("privacy-cover").open)return;
-    if(!copied)copied=fallbackCopy(m.text);
+    if(!copied)copied=fallbackCopy(value);
     if(copied){
-      el("copy-status").textContent="Текст скопирован.";notice("Текст скопирован.");button.textContent="✓";
+      el("copy-status").textContent=success;notice(success);button.textContent="✓";
       button.title="Скопировано";button.setAttribute("aria-label","Текст скопирован");
       setTimeout(()=>{if(button.isConnected){button.textContent="⧉";button.title="Копировать";button.setAttribute("aria-label","Копировать текст сообщения");}},1500);
     }else{
@@ -1661,7 +1663,7 @@ function openMessageMenu(id){
   const action=(kind,label)=>{const b=node("button",label,"quiet");b.type="button";b.dataset.messageAction=kind;root.append(b);return b;};
   action("bookmark",messageBookmarks.has(bookmarkKey(id))?"☆ Убрать закладку":"★ Закладка до выхода");
   if(authorKey(m))action("author","Сообщения этого автора");
-  if(m.text){action("copy","⧉ Копировать текст");const links=messageUrls(id);if(links.length)action("copy-urls",links.length===1?"⧉ Копировать ссылку":"⧉ Копировать ссылки ("+links.length+")");action("quote","❝ Вставить цитату текстом");if(fragment)action("quote-fragment","❝ Цитата выделенного");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
+  if(m.text){action("copy","⧉ Копировать текст");action("copy-meta","⧉ Копировать с датой и автором");const links=messageUrls(id);if(links.length)action("copy-urls",links.length===1?"⧉ Копировать ссылку":"⧉ Копировать ссылки ("+links.length+")");action("quote","❝ Вставить цитату текстом");if(fragment)action("quote-fragment","❝ Цитата выделенного");action("select","☐ Выбрать сообщение");if(canShareMessage(m.text))action("share","↗ Поделиться текстом");}
   for(const [selector,label] of messageMenuMedia){const b=entry.querySelector(selector);if(b&&!b.disabled)action(selector,label);}
   if(!root.childElementCount){notice("Вложение пока недоступно.");return;}
   messageMenu={id,epoch:sessionEpoch,seq:chatSeq,fragment,source:fragment?m.text:""};el("message-actions").showModal();root.firstElementChild.focus();
@@ -1693,7 +1695,7 @@ function messageMenuAction(e){
   if(!m){closeMessageMenu(false);return;}
   if(kind==="author"&&authorKey(m)){closeMessageMenu(false);searchMessageAuthor(id);return;}
   if(kind==="bookmark"){closeMessageMenu(false);toggleBookmark(id);renderMessages({anchor:true});messageEntry(id)?.querySelector("[data-message-menu]")?.focus({preventScroll:true});return;}
-  if(kind==="copy"&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b);return;}
+  if((kind==="copy"||kind==="copy-meta")&&m.text){b.dataset.copy=id;closeMessageMenu();void copyMessage(b,kind==="copy-meta");return;}
   if(kind==="copy-urls"){closeMessageMenu();void copyMessageUrls(id);return;}
   if(kind==="quote"&&m.text){closeMessageMenu(false);insertPlainQuote(m);return;}
   if(kind==="quote-fragment"){

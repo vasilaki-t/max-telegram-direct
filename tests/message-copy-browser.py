@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1];w,h=map(int,sys.argv[1:3])
-calls=[];older_calls=[];state={"earlier":False}
+calls=[];older_calls=[];state={"earlier":False,"missing_two":False}
 def mock(route):
  u=urlparse(route.request.url);path=u.path
  if u.hostname=='max-test.local':
@@ -19,6 +19,7 @@ def mock(route):
   if len(older_calls)==1:return route.fulfill(status=503,body='{}',headers=headers,content_type='application/json')
   return route.fulfill(status=200,body=json.dumps({'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False}],'older':False}),headers=headers,content_type='application/json')
  vals={'/api/mode':{'demo':False},'/api/auth':{'access':'synthetic'},'/api/telegram/status':{'phase':'linked'},'/api/dialogs':{'dialogs':[{'id':'1','title':'Copy test','preview':'Test','unread':0},{'id':'2','title':'Other','preview':'Second','unread':0}]},'/api/dialogs/1/history':{'messages':[{'id':1,'text':'Текст <script>\nsynthetic line','out':False},{'id':2,'text':'Second text','out':True},{'id':3,'text':'','media':{'label':'File','download':False}}], 'older':False},'/api/dialogs/2/history':{'messages':[{'id':1,'text':'Other message','out':False}],'older':False},'/api/telegram/notifications':{'available':False,'enabled':False}}
+ if path=='/api/dialogs/1/history' and state['missing_two'] and not u.query:vals[path]['messages']=[m for m in vals[path]['messages'] if m['id']!=2]
  if path=='/api/dialogs/1/history' and state['earlier'] and not u.query:vals[path]['messages']=vals[path]['messages'][2:];vals[path]['older']=True
  return route.fulfill(status=200,body=json.dumps(vals.get(path,{})),headers=headers,content_type='application/json')
 with sync_playwright() as p:
@@ -121,8 +122,10 @@ with sync_playwright() as p:
 
  pg.locator('[data-bookmark-message="1"]').click();assert pg.locator('#message-bookmarks').is_hidden() and pg.locator('[data-message-id="1"]').evaluate('(n)=>n.classList.contains("media-jump")')
  pg.locator('#room-name').click();pg.locator('#chat-info-bookmarks').click()
- pg.evaluate('()=>{rows=rows.filter(m=>m.id!==2);renderMessages()}')
+ # Simulate server removal through the same mock used by periodic sync.
+ state['missing_two']=True;pg.evaluate('()=>fetchHistory("latest")')
  assert pg.locator('#bookmarks-status').inner_text()=='Загружено 1 из 2 закладок'
+ pg.evaluate('()=>fetchHistory("latest")')
  assert pg.locator('.bookmark-unloaded').is_visible() and pg.locator('[data-bookmark-message="2"]').count()==0
  q.fill('no match');assert pg.locator('.bookmark-unloaded').count()==0 and pg.locator('#bookmarks-status').inner_text().startswith('Найдено 0 · Загружено 1 из 2')
  q.fill('')
@@ -130,6 +133,7 @@ with sync_playwright() as p:
  pg.locator('[data-remove-bookmark="2"]').click()
  assert pg.locator('#bookmarks-status').inner_text()=='Загружено 1 из 1 закладок' and pg.locator('.bookmark-unloaded').count()==0
  assert pg.evaluate('()=>messageBookmarks.size===1&&document.activeElement.dataset.removeBookmark==="1"')
+ state['missing_two']=False;pg.evaluate('()=>fetchHistory("latest")')
 
  pg.evaluate('()=>hideScreen()');assert pg.locator('#message-bookmarks').is_hidden() and pg.locator('#bookmarks-list li').count()==0 and q.input_value()==''
  pg.locator('#show-screen').click()
