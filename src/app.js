@@ -690,7 +690,7 @@ function stepPhotoViewer(delta){
 }
 function rememberDownloadRetry(task){
   if(!task||task.epoch!==sessionEpoch||task.seq!==chatSeq||task.id!==peer||task.origin!==apiOrigin||el("privacy-cover").open)return;
-  downloadRetry={epoch:task.epoch,seq:task.seq,id:task.id,origin:task.origin,mid:task.mid,kind:task.text?"text-preview":task.audio?"audio":task.video?"video":task.generic?"media-preview":"file"};
+  downloadRetry={epoch:task.epoch,seq:task.seq,id:task.id,origin:task.origin,mid:task.mid,catalog:task.catalog||null,kind:task.text?"text-preview":task.audio?"audio":task.video?"video":task.generic?"media-preview":"file"};
 }
 function downloadRetryTarget(){
   const s=downloadRetry;
@@ -707,7 +707,7 @@ function paintDownloadRetry(){
 function retryDownload(){
   const b=el("download-retry"),target=downloadRetryTarget();
   if(b.hidden||b.disabled||!target||target.disabled||downloadTask||el("privacy-cover").open)return;
-  downloadRetry=null;paintDownloadRetry();target.click();
+  const catalog=downloadRetry?.catalog||null;downloadRetry=null;paintDownloadRetry();void downloadAttachment(target,catalog);
 }
 function paintDownloadButtons(){
   for(const b of el("messages").querySelectorAll("[data-file],[data-audio],[data-video],[data-media-preview],[data-text-preview]")){

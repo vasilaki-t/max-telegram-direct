@@ -14,7 +14,7 @@ def silent_wav(seconds):
  with wave.open(f,'wb') as a:a.setnchannels(1);a.setsampwidth(2);a.setframerate(8000);a.writeframes(bytes(16000*seconds))
  return f.getvalue()
 long_wavs=[silent_wav(45),silent_wav(46)]
-revision=[0];file_calls=[]
+revision=[0];file_calls=[];transient=[False]
 
 def mock(route):
  u=urlparse(route.request.url);path=u.path
@@ -25,7 +25,9 @@ def mock(route):
  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'}
  if route.request.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
  if '/file/' in path:file_calls.append(path)
- if path.endswith('/file/3'):return route.fulfill(status=200,body=long_wavs[revision[0]],headers={**headers,'Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=long.wav','Content-Type':'application/octet-stream'})
+ if path.endswith('/file/3'):
+  if transient[0]:return route.fulfill(status=503,body='temporary',headers=headers)
+  return route.fulfill(status=200,body=long_wavs[revision[0]],headers={**headers,'Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':'attachment; filename=long.wav','Content-Type':'application/octet-stream'})
  if path.endswith('/file/1'):
   assert route.request.headers.get('authorization')=='Bearer synthetic'
   return route.fulfill(status=200,body=wav,headers={**headers,'Access-Control-Expose-Headers':'Content-Disposition','Content-Disposition':"attachment; filename=sample.wav",'Content-Type':'application/octet-stream'})
@@ -93,7 +95,15 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>playbackPositions.size===1')
  pg.locator('#chat-media').click();pg.locator('[data-media-filter="audio"]').click()
  pg.locator('#media-query').fill('long.wav')
- pg.locator('[data-catalog-action="audio"][data-catalog-id="3"]').click();pg.wait_for_function('()=>audioMid==="3"&&el("audio-player").readyState>=1')
+ # A temporary file failure from the filtered catalog does not discard
+ # its scope. Retrying explicitly fetches just that file and returns to
+ # the same filtered gallery; no unrelated neighbor is made available.
+ transient[0]=True;before=len(file_calls)
+ pg.locator('[data-catalog-action="audio"][data-catalog-id="3"]').click()
+ retry=pg.locator('#download-retry');retry.wait_for(state='visible')
+ assert len(file_calls)==before+1 and pg.evaluate('()=>downloadRetry.catalog.query')=='long.wav'
+ transient[0]=False;retry.click();pg.wait_for_function('()=>audioMid==="3"&&el("audio-player").readyState>=1')
+ assert len(file_calls)==before+2 and file_calls[-2:]==['/api/dialogs/1/file/3','/api/dialogs/1/file/3'] and pg.locator('#audio-back-catalog').is_visible()
  before=len(file_calls);assert pg.locator('#media-neighbors').is_hidden()
  pg.locator('#audio-close').focus();pg.keyboard.press('Alt+ArrowDown');pg.keyboard.press('Alt+ArrowUp')
  assert len(file_calls)==before and pg.evaluate('()=>audioMid')=='3'
