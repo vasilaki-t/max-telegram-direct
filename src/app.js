@@ -2387,17 +2387,24 @@ function setupPrivacy(){
     try{if(privacyAuto)localStorage.setItem("max-ui-privacy-auto","1");else localStorage.removeItem("max-ui-privacy-auto");}catch{}
   });
 }
-const emojiChoices=[["🙂","Улыбка"],["😀","Радость"],["😂","Смех"],["😍","Влюблённость"],["🥰","Объятия"],["😎","Очки"],["😉","Подмигивание"],["🤔","Размышление"],["😢","Грусть"],["😅","Неловкость"],["😮","Удивление"],["😴","Сон"],["👍","Палец вверх"],["👎","Палец вниз"],["👏","Аплодисменты"],["🙌","Ура"],["🙏","Спасибо"],["👋","Привет"],["❤️","Сердце"],["💙","Синее сердце"],["🔥","Огонь"],["🎉","Праздник"],["✨","Искры"],["💯","Сто"],["✅","Готово"],["⭐","Звезда"],["🎁","Подарок"],["☕","Кофе"],["🐶","Собака"],["🌲","Ёлка"]];
+const emojiChoices=[["🙂","Улыбка"],["😀","Радость"],["😂","Смех"],["😍","Влюблённость"],["🥰","Объятия"],["😎","Очки"],["😉","Подмигивание"],["🤔","Размышление"],["😢","Грусть"],["😅","Неловкость"],["😮","Удивление"],["😴","Сон"],["👍","Палец вверх"],["👎","Палец вниз"],["👏","Аплодисменты"],["🙌","Ура"],["🙏","Спасибо"],["👋","Привет"],["❤️","Сердце"],["💙","Синее сердце"],["🔥","Огонь"],["🎉","Праздник"],["✨","Искры"],["💯","Сто"],["✅","Готово"],["⭐","Звезда"],["🎁","Подарок"],["☕","Кофе"],["🐶","Собака"],["🌲","Ёлка"],["🤣","Хохот"],["😊","Добрая улыбка"],["😇","Ангел"],["😋","Вкусно"],["😡","Злость"],["😭","Плач"],["😱","Испуг"],["🤩","Восторг"],["🤝","Рукопожатие"],["💪","Сила"],["✌️","Победа"],["💚","Зелёное сердце"],["💜","Фиолетовое сердце"],["💔","Разбитое сердце"],["🌟","Сияющая звезда"],["🌞","Солнце"],["🌙","Луна"],["🌧️","Дождь"],["🌈","Радуга"],["🍕","Пицца"],["🍉","Арбуз"],["🍎","Яблоко"],["🎂","Торт"],["🥳","Вечеринка"],["🚗","Машина"],["✈️","Самолёт"],["🏠","Дом"],["🐈","Кошка"],["🐇","Кролик"],["🌷","Тюльпан"]];
 const recentEmoji=[];
 function paintRecentEmoji(){
   const root=el("emoji-recent-grid"),focused=document.activeElement?.dataset?.recentEmoji;
-  show("emoji-recent",recentEmoji.length>0);root.replaceChildren();
+  show("emoji-recent",recentEmoji.length>0&&!el("emoji-query").value.trim());root.replaceChildren();
   for(const value of recentEmoji){
     const label=emojiChoices.find(e=>e[0]===value)?.[1];if(!label)continue;
     const b=node("button",value,"quiet");b.type="button";b.dataset.recentEmoji=value;b.setAttribute("aria-label","Недавний эмодзи: "+label);b.title=label;
     root.append(b);
   }
   if(focused)([...root.querySelectorAll("[data-recent-emoji]")].find(b=>b.dataset.recentEmoji===focused)||el("emoji-grid").firstElementChild)?.focus({preventScroll:true});
+}
+function filterEmoji(){
+  const q=normalizeChatSearch(el("emoji-query").value),choices=el("emoji-grid").querySelectorAll("[data-emoji]");
+  let count=0;
+  for(const b of choices){b.hidden=!!q&&!normalizeChatSearch(b.textContent+" "+b.getAttribute("aria-label")).includes(q);if(!b.hidden)count++;}
+  el("emoji-search-count").textContent=q?(count?"Найдено: "+count:"Эмодзи не найдено."):"";
+  show("emoji-recent",recentEmoji.length>0&&!q);
 }
 function rememberEmoji(value){
   const i=recentEmoji.indexOf(value);if(i>=0)recentEmoji.splice(i,1);
@@ -2406,13 +2413,13 @@ function rememberEmoji(value){
 function validEmojiSession(s){return s&&s.peer===peer&&s.epoch===sessionEpoch&&s.seq===chatSeq&&phase==="linked"&&!el("privacy-cover").open;}
 function closeEmojiPicker(restore=true){
   const s=emojiSession;emojiSession=null;
-  const dialog=el("emoji-picker");if(dialog.open)dialog.close();el("emoji-status").textContent="";
+  const dialog=el("emoji-picker");if(dialog.open)dialog.close();el("emoji-query").value="";filterEmoji();el("emoji-status").textContent="";
   if(restore&&validEmojiSession(s)){const f=el("write");f.focus({preventScroll:true});f.setSelectionRange(s.start,s.end);}
 }
 function openEmojiPicker(){
   if(!peer||phase!=="linked"||busy||el("privacy-cover").open||el("emoji-picker").open)return;
   const f=el("write");emojiSession={peer,epoch:sessionEpoch,seq:chatSeq,start:f.selectionStart,end:f.selectionEnd};
-  el("emoji-status").textContent="";paintRecentEmoji();el("emoji-picker").showModal();el("emoji-grid").firstElementChild.focus();
+  el("emoji-status").textContent="";el("emoji-query").value="";filterEmoji();paintRecentEmoji();el("emoji-picker").showModal();el("emoji-grid").firstElementChild.focus();
 }
 function insertEmoji(value){
   const s=emojiSession;if(!validEmojiSession(s)){closeEmojiPicker(false);return;}
@@ -2867,7 +2874,14 @@ el("older").addEventListener("click",async()=>{
   const b=el("older");if(b.disabled||searchScan||bookmarkPage?.session.seq===chatSeq||unreadLoad?.seq===chatSeq||mediaPage?.seq===chatSeq||datePage?.seq===chatSeq)return;b.disabled=true;paintUnreadMore();
   try{await fetchHistory("older");}catch(e){handle(e);}finally{b.disabled=false;paintUnreadMore();}
 });
-for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.setAttribute("aria-label",label);b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}
+for(const [value,label] of emojiChoices){const b=document.createElement("button");b.type="button";b.className="quiet";b.textContent=value;b.dataset.emoji=value;b.setAttribute("aria-label",label);b.title=label;b.addEventListener("click",()=>insertEmoji(value));el("emoji-grid").append(b);}
+el("emoji-query").addEventListener("input",filterEmoji);
+el("emoji-query").addEventListener("keydown",e=>{
+  if(!validEmojiSession(emojiSession)||!el("emoji-picker").open||e.defaultPrevented||e.isComposing||e.repeat||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+  const results=el("emoji-grid").querySelectorAll("[data-emoji]:not([hidden])");
+  if(e.key==="ArrowDown"&&results.length){e.preventDefault();focusDialog(results[0]);}
+  else if(e.key==="Enter"&&results.length===1){e.preventDefault();results[0].click();}
+});
 el("emoji-recent-grid").addEventListener("click",e=>{const b=e.target.closest("[data-recent-emoji]");if(b)insertEmoji(b.dataset.recentEmoji);});
 el("emoji-open").addEventListener("click",openEmojiPicker);
 el("emoji-close").addEventListener("click",()=>closeEmojiPicker());

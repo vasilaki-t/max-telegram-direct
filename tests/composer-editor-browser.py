@@ -85,13 +85,21 @@ with sync_playwright() as p:
  assert pg.evaluate('()=>document.activeElement.dataset.recentEmoji')=='🙂'
  pg.locator('#emoji-close').click();assert field.input_value()=='a🙂🙂b' and len(sends)==1
  assert pg.evaluate('()=>!Object.keys(localStorage).some(k=>k.includes("emoji"))')
+ # Local emoji search finds names without changing the draft; keyboard
+ # insertion only on an explicit single-match Enter.
+ field.fill('ab');field.evaluate('(f)=>f.setSelectionRange(1,1)');pg.locator('#emoji-open').click();eq=pg.locator('#emoji-query')
+ eq.fill('не существует');assert pg.locator('#emoji-search-count').inner_text()=='Эмодзи не найдено.' and pg.locator('#emoji-recent').is_hidden()
+ eq.fill('АРБУЗ');assert pg.locator('#emoji-grid button:visible').count()==1 and field.input_value()=='ab'
+ eq.press('ArrowDown');assert pg.evaluate('()=>document.activeElement.dataset.emoji')=='🍉'
+ eq.focus();eq.press('Enter');assert field.input_value()=='a🍉b' and len(sends)==1
+ pg.locator('#emoji-close').click();assert eq.input_value()==''
  field.fill('x'*4095);pg.locator('#emoji-open').click()
  pg.get_by_role('button',name='Улыбка',exact=True).click()
  assert field.input_value()=='x'*4095 and 'лимит' in pg.locator('#emoji-status').inner_text()
  pg.keyboard.press('Escape');assert not pg.locator('#emoji-picker').is_visible()
  field.fill('abc');field.evaluate('(f)=>f.setSelectionRange(0,3)');pg.locator('#emoji-open').click();pg.get_by_role('button',name='Улыбка',exact=True).click();pg.locator('#emoji-close').click()
  assert field.input_value()=='🙂' and len(sends)==1 and undo_insert.is_visible()
- pg.locator('#emoji-open').click();pg.evaluate('()=>hideScreen()');assert not pg.locator('#emoji-picker').is_visible();pg.locator('#show-screen').click()
+ pg.locator('#emoji-open').click();eq.fill('Кошка');pg.evaluate('()=>hideScreen()');assert not pg.locator('#emoji-picker').is_visible() and eq.input_value()=='';pg.locator('#show-screen').click()
  assert field.input_value()=='🙂' and len(sends)==1 and undo_insert.is_hidden()
  pg.locator('#emoji-open').click();pg.evaluate('()=>select("2")');assert not pg.locator('#emoji-picker').is_visible() and field.input_value()==''
  pg.evaluate('()=>select("1")');assert field.input_value()=='🙂' and len(sends)==1
